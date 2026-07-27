@@ -332,15 +332,42 @@ function ClientCard({ client, onDelete, onPresent, onScope, showPresent, draggin
   );
 }
 
-function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+function Modal({ title, subtitle, onClose, children, footer, wide }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
-      <div className={`glass-card w-full ${wide ? "max-w-2xl" : "max-w-md"} max-h-[90vh] overflow-y-auto`} onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-[color:var(--border-card)] px-5 py-3">
-          <h3 className="font-display font-semibold">{title}</h3>
-          <button onClick={onClose} className="text-[color:var(--slate-light)] hover:text-[color:var(--text-main)]"><X className="size-4" /></button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm animate-tab-in" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`glass-card flex w-full ${wide ? "max-w-3xl" : "max-w-md"} max-h-[92vh] flex-col overflow-hidden shadow-2xl`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-[color:var(--border-card)] px-6 py-4">
+          <div>
+            <h3 className="font-display text-lg font-semibold leading-tight">{title}</h3>
+            {subtitle && <p className="mt-0.5 text-xs text-[color:var(--slate-light)]">{subtitle}</p>}
+          </div>
+          <button
+            aria-label="Fechar"
+            onClick={onClose}
+            className="rounded-md p-1.5 text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)]"
+          >
+            <X className="size-4" />
+          </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        {footer && (
+          <div className="flex items-center justify-end gap-2 border-t border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/40 px-6 py-3">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -350,7 +377,14 @@ function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { clie
   const reqs = REQUIREMENTS[toStage] ?? [];
   const [values, setValues] = useState<Record<string, any>>({});
   return (
-    <Modal title={`Complete os dados para mover: ${toStage}`} onClose={onCancel}>
+    <Modal title={`Complete os dados para mover: ${toStage}`} onClose={onCancel} wide
+      footer={
+        <>
+          <button className="btn-ghost" onClick={onCancel}>Cancelar</button>
+          <button className="btn-gold" onClick={() => onSubmit(values)}>Confirmar movimentação</button>
+        </>
+      }
+    >
       <div className="space-y-3">
         {reqs.map((r) => (
           <div key={String(r.field)}>
@@ -372,10 +406,6 @@ function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { clie
           </div>
         ))}
       </div>
-      <div className="mt-5 flex justify-end gap-2">
-        <button className="btn-ghost" onClick={onCancel}>Cancelar</button>
-        <button className="btn-gold" onClick={() => onSubmit(values)}>Confirmar movimentação</button>
-      </div>
     </Modal>
   );
 }
@@ -383,67 +413,190 @@ function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { clie
 function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: () => void }) {
   const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
   const operator = useOperatorStore((s) => s.operator);
-  const [f, setF] = useState<Partial<Client>>({});
+  const [f, setF] = useState<Partial<Client>>({ responsible: operator });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { nameRef.current?.focus(); }, []);
+
+  const validate = () => {
+    const e: Record<string, string> = {};
+    if (!f.name?.trim()) e.name = "Nome é obrigatório";
+    if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) e.email = "E-mail inválido";
+    if (kind === "cliente" && !f.cpfCnpj?.trim()) e.cpfCnpj = "CNPJ/CPF é obrigatório para cliente ativo";
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
   const save = async () => {
-    if (!f.name) return alert("Nome obrigatório");
+    if (!validate() || saving) return;
+    setSaving(true);
     const now = Date.now();
     const client: Client = {
-      name: f.name!,
-      company: f.company,
-      whatsapp: f.whatsapp,
-      email: f.email,
-      cpfCnpj: f.cpfCnpj,
-      nicheId: f.nicheId,
+      name: f.name!.trim(),
+      company: f.company?.trim() || undefined,
+      whatsapp: f.whatsapp || undefined,
+      email: f.email?.trim() || undefined,
+      cpfCnpj: f.cpfCnpj || undefined,
+      city: f.city?.trim() || undefined,
+      uf: f.uf?.trim().toUpperCase() || undefined,
+      nicheId: f.nicheId || undefined,
+      responsible: f.responsible?.trim() || operator,
       estimatedValue: kind === "lead" ? f.estimatedValue : undefined,
       closedValue: kind === "cliente" ? f.closedValue : undefined,
       stage: kind === "lead" ? "lead" : "cliente",
       order: now,
-      history: [{ at: now, operator, action: "create" }],
+      history: [{ at: now, operator, action: kind === "lead" ? "Novo lead criado" : "Novo cliente ativo criado" }],
       createdAt: now,
       updatedAt: now,
     };
-    await db.clients.add(client);
-    onClose();
+    try {
+      await db.clients.add(client);
+      onClose();
+    } catch (err) {
+      console.error(err);
+      setErrors({ _root: "Falha ao salvar. Tente novamente." });
+      setSaving(false);
+    }
   };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      void save();
+    }
+  };
+
+  const isLead = kind === "lead";
   return (
-    <Modal title={kind === "lead" ? "Cadastrar Novo Lead" : "Cadastrar Novo Cliente"} onClose={onClose} wide>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Nome *"><input className="input-field" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-        <Field label="Empresa / Clínica"><input className="input-field" value={f.company ?? ""} onChange={(e) => setF({ ...f, company: e.target.value })} /></Field>
-        <Field label="WhatsApp"><input className="input-field" value={f.whatsapp ?? ""} onChange={(e) => setF({ ...f, whatsapp: maskWhatsapp(e.target.value) })} /></Field>
-        <Field label="E-mail"><input className="input-field" value={f.email ?? ""} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-        <Field label="Nicho">
-          <select className="input-field" value={f.nicheId ?? ""} onChange={(e) => setF({ ...f, nicheId: Number(e.target.value) })}>
-            <option value="">Selecione…</option>
-            {niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
-          </select>
-        </Field>
-        {kind === "lead" ? (
-          <Field label="Valor Estimado">
-            <input className="input-field" inputMode="numeric" value={f.estimatedValue ? brl(f.estimatedValue) : ""} onChange={(e) => setF({ ...f, estimatedValue: parseBRLInput(e.target.value) })} />
-          </Field>
-        ) : (
-          <>
-            <Field label="CNPJ / CPF"><input className="input-field" value={f.cpfCnpj ?? ""} onChange={(e) => setF({ ...f, cpfCnpj: maskCpfCnpj(e.target.value) })} /></Field>
-            <Field label="Valor Fechado">
-              <input className="input-field" inputMode="numeric" value={f.closedValue ? brl(f.closedValue) : ""} onChange={(e) => setF({ ...f, closedValue: parseBRLInput(e.target.value) })} />
+    <Modal
+      title={isLead ? "Cadastrar Novo Lead" : "Cadastrar Novo Cliente"}
+      subtitle={isLead ? "Entra direto na coluna Qualificação do funil." : "Entra direto como Cliente Ativo."}
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          {errors._root && <span className="mr-auto text-xs text-[color:var(--danger)]">{errors._root}</span>}
+          <span className="mr-auto hidden text-[10px] uppercase tracking-wider text-[color:var(--slate-light)] sm:inline">Esc para cancelar · Ctrl+Enter para salvar</span>
+          <button className="btn-ghost" onClick={onClose} disabled={saving}>Cancelar</button>
+          <button className="btn-gold" onClick={save} disabled={saving}>{saving ? "Salvando…" : "Salvar cadastro"}</button>
+        </>
+      }
+    >
+      <div onKeyDown={onKeyDown} className="space-y-6">
+        <FieldGroup title="Identificação">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Nome completo" required error={errors.name}>
+              <input ref={nameRef} className="input-field" placeholder="Ex.: Dra. Ana Souza" value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} />
             </Field>
-          </>
-        )}
-      </div>
-      <div className="mt-5 flex justify-end gap-2">
-        <button className="btn-ghost" onClick={onClose}>Cancelar</button>
-        <button className="btn-gold" onClick={save}>Salvar</button>
+            <Field label="Empresa / Clínica">
+              <input className="input-field" placeholder="Razão social ou nome fantasia" value={f.company ?? ""} onChange={(e) => setF({ ...f, company: e.target.value })} />
+            </Field>
+          </div>
+        </FieldGroup>
+
+        <FieldGroup title="Contato">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="WhatsApp">
+              <input className="input-field" placeholder="(00) 00000-0000" value={f.whatsapp ?? ""} onChange={(e) => setF({ ...f, whatsapp: maskWhatsapp(e.target.value) })} />
+            </Field>
+            <Field label="E-mail" error={errors.email}>
+              <input className="input-field" placeholder="nome@empresa.com" type="email" value={f.email ?? ""} onChange={(e) => setF({ ...f, email: e.target.value })} />
+            </Field>
+            <Field label="CNPJ / CPF" required={!isLead} error={errors.cpfCnpj}>
+              <input className="input-field" placeholder="00.000.000/0000-00" value={f.cpfCnpj ?? ""} onChange={(e) => setF({ ...f, cpfCnpj: maskCpfCnpj(e.target.value) })} />
+            </Field>
+            <div className="grid grid-cols-[1fr_88px] gap-2">
+              <Field label="Cidade">
+                <input className="input-field" placeholder="Cidade" value={f.city ?? ""} onChange={(e) => setF({ ...f, city: e.target.value })} />
+              </Field>
+              <Field label="UF">
+                <input className="input-field uppercase" maxLength={2} placeholder="UF" value={f.uf ?? ""} onChange={(e) => setF({ ...f, uf: e.target.value.replace(/[^a-zA-Z]/g, "").slice(0, 2) })} />
+              </Field>
+            </div>
+          </div>
+        </FieldGroup>
+
+        <FieldGroup title="Comercial">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Nicho">
+              <SelectField
+                value={f.nicheId ?? ""}
+                onChange={(v) => setF({ ...f, nicheId: v ? Number(v) : undefined })}
+                options={[{ value: "", label: "Selecione o nicho…" }, ...niches.map((n) => ({ value: String(n.id), label: n.name }))]}
+              />
+            </Field>
+            <Field label="Responsável">
+              <input className="input-field" placeholder={operator} value={f.responsible ?? ""} onChange={(e) => setF({ ...f, responsible: e.target.value })} />
+            </Field>
+            {isLead ? (
+              <Field label="Valor Estimado">
+                <CurrencyInput value={f.estimatedValue} onChange={(v) => setF({ ...f, estimatedValue: v })} />
+              </Field>
+            ) : (
+              <Field label="Valor Real Fechado">
+                <CurrencyInput value={f.closedValue} onChange={(v) => setF({ ...f, closedValue: v })} />
+              </Field>
+            )}
+          </div>
+        </FieldGroup>
       </div>
     </Modal>
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function FieldGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="col-span-2 sm:col-span-1">
-      <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">{label}</label>
+    <section>
+      <h4 className="mb-3 font-display text-[10px] font-bold uppercase tracking-[0.18em] text-[color:var(--gold-accent)]">{title}</h4>
       {children}
+    </section>
+  );
+}
+
+function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">
+        <span>{label}</span>
+        {required && <span className="text-[color:var(--gold-accent)]">*</span>}
+      </label>
+      {children}
+      {error && <p className="mt-1 text-[11px] text-[color:var(--danger)]">{error}</p>}
+    </div>
+  );
+}
+
+function SelectField({ value, onChange, options }: { value: string | number; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+  return (
+    <div className="relative">
+      <select
+        className="input-field appearance-none pr-9"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      <ChevronRight className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 rotate-90 text-[color:var(--slate-light)]" />
+    </div>
+  );
+}
+
+function CurrencyInput({ value, onChange }: { value: number | undefined; onChange: (v: number | undefined) => void }) {
+  return (
+    <div className="relative">
+      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[color:var(--slate-light)]">R$</span>
+      <input
+        className="input-field pl-9 text-right tabular-nums"
+        inputMode="numeric"
+        placeholder="0,00"
+        value={value ? new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) : ""}
+        onChange={(e) => {
+          const digits = e.target.value.replace(/\D/g, "");
+          if (!digits) return onChange(undefined);
+          onChange(Number(digits) / 100);
+        }}
+      />
     </div>
   );
 }
