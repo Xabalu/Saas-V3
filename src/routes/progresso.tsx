@@ -186,8 +186,22 @@ function ProgressoPage() {
 
 function NewDropdown({ onPick }: { onPick: (k: "lead" | "cliente") => void }) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
   return (
-    <div className="relative">
+    <div className="relative" ref={ref}>
       <button className="btn-gold inline-flex items-center gap-2" onClick={() => setOpen((v) => !v)}>
         <Plus className="size-4" /> Novo Cadastro
       </button>
@@ -210,7 +224,11 @@ function HoverArrow({ direction, scrollRef }: { direction: "left" | "right"; scr
     check();
     const ro = new ResizeObserver(check);
     ro.observe(el);
-    return () => ro.disconnect();
+    // Also react to children being added/removed (new columns/cards) which
+    // changes scrollWidth without triggering ResizeObserver on the container.
+    const mo = new MutationObserver(check);
+    mo.observe(el, { childList: true, subtree: true });
+    return () => { ro.disconnect(); mo.disconnect(); };
   }, [scrollRef]);
   if (!show) return null;
   const Icon = direction === "left" ? ChevronLeft : ChevronRight;
