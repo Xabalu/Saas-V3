@@ -8,16 +8,20 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
-  LayoutDashboard,
-  Kanban,
-  Palette,
+  Home,
+  KanbanSquare,
   FileText,
-  Users,
+  BookOpen,
+  MonitorPlay,
   Sun,
   Moon,
+  User,
   Sparkles,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ChevronRight,
 } from "lucide-react";
 
 import appCss from "../styles.css?url";
@@ -26,7 +30,7 @@ import { useThemeStore } from "../lib/stores/theme-store";
 import { useOperatorStore } from "../lib/stores/operator-store";
 import { ensureSeed } from "../lib/db";
 
-const NO_FOUC = `(function(){try{var t=localStorage.getItem('mv3-theme')||'dark';if(t==='light')document.documentElement.classList.add('light-theme');}catch(e){}})();`;
+const NO_FOUC = `(function(){try{var t=localStorage.getItem('mv3-theme')||'dark';if(t==='light')document.documentElement.classList.add('light-theme');var c=localStorage.getItem('mv3-sidebar');if(c==='1')document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})();`;
 
 function NotFoundComponent() {
   return (
@@ -34,9 +38,7 @@ function NotFoundComponent() {
       <div className="max-w-md text-center">
         <h1 className="font-display text-7xl font-bold text-[color:var(--gold-accent)]">404</h1>
         <h2 className="mt-4 text-xl font-semibold">Página não encontrada</h2>
-        <p className="mt-2 text-sm text-[color:var(--slate-light)]">
-          O recurso que você procura não existe ou foi movido.
-        </p>
+        <p className="mt-2 text-sm text-[color:var(--slate-light)]">O recurso que você procura não existe.</p>
         <div className="mt-6">
           <Link to="/" className="btn-gold inline-flex">Voltar ao início</Link>
         </div>
@@ -48,9 +50,7 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   console.error(error);
   const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
+  useEffect(() => { reportLovableError(error, { boundary: "tanstack_root_error_component" }); }, [error]);
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
       <div className="max-w-md text-center">
@@ -73,7 +73,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "SaaS Método V3 — Sistema Comercial PAI" },
       { name: "description", content: "CRM comercial com pipeline Kanban, apresentador ao vivo e gerador de escopos." },
       { property: "og:title", content: "SaaS Método V3" },
-      { property: "og:description", content: "Sistema Comercial PAI: pipeline, apresentador e propostas em um só lugar." },
+      { property: "og:description", content: "Pipeline, apresentador e propostas em um só lugar." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -101,86 +101,129 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
-const NAV = [
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/progresso", label: "Funil", icon: Kanban },
-  { to: "/templates", label: "Templates & Nichos", icon: Palette },
-  { to: "/escopos", label: "Escopos V3", icon: FileText },
-  { to: "/clientes", label: "Clientes", icon: Users },
+const NAV_TOP = [{ to: "/dashboard", label: "Visão Geral", icon: Home }] as const;
+const NAV_EXTERNO = [{ to: "/progresso", label: "Clientes V3", icon: KanbanSquare, badge: "Pipeline" }] as const;
+const NAV_INTERNO = [
+  { to: "/escopos", label: "Propostas V3", icon: FileText },
+  { to: "/nichos", label: "Nichos V3", icon: BookOpen },
+  { to: "/templates", label: "Templates V3", icon: MonitorPlay },
 ] as const;
 
-function Header() {
-  const { theme, toggle, init } = useThemeStore();
-  const initOp = useOperatorStore((s) => s.init);
+const ROUTE_TITLES: Record<string, string> = {
+  "/dashboard": "Dashboard",
+  "/progresso": "Pipeline de Atendimento",
+  "/escopos": "Gerador de Escopos V3",
+  "/nichos": "Banco de Nichos",
+  "/templates": "Biblioteca de Templates",
+  "/clientes": "Base de Clientes",
+};
+
+function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  return (
+    <aside
+      className={`fixed inset-y-0 left-0 z-30 flex flex-col border-r border-[color:var(--border-card)] bg-[color:var(--navy-surface)] transition-[width] duration-200 ${collapsed ? "w-[68px]" : "w-[240px]"}`}
+    >
+      <div className="flex items-center gap-3 px-4 py-4 border-b border-[color:var(--border-card)]">
+        <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[color:var(--gold-accent)] to-[color:var(--gold-accent-hover)] text-[#0b0f1a] shadow-[var(--shadow-gold)] font-display font-bold">V3</div>
+        {!collapsed && (
+          <div className="min-w-0">
+            <div className="font-display text-sm font-bold leading-tight truncate">SAAS V3</div>
+            <div className="text-[10px] uppercase tracking-widest text-[color:var(--slate-light)]">Método V3</div>
+          </div>
+        )}
+      </div>
+
+      <nav className="flex-1 overflow-y-auto px-2 py-4 space-y-4">
+        <SidebarGroup items={NAV_TOP} collapsed={collapsed} />
+        <SidebarSection label="Fluxo Externo" collapsed={collapsed} />
+        <SidebarGroup items={NAV_EXTERNO} collapsed={collapsed} />
+        <SidebarSection label="Fluxo Interno" collapsed={collapsed} />
+        <SidebarGroup items={NAV_INTERNO} collapsed={collapsed} />
+      </nav>
+
+      <div className="border-t border-[color:var(--border-card)] p-2">
+        <button
+          onClick={onToggle}
+          className="flex w-full items-center justify-center rounded-md p-2 text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)]"
+          aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
+        >
+          {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+function SidebarSection({ label, collapsed }: { label: string; collapsed: boolean }) {
+  if (collapsed) return <div className="mx-3 border-t border-[color:var(--border-card)]" />;
+  return <div className="px-3 pt-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[color:var(--slate-light)]">{label}</div>;
+}
+
+function SidebarGroup({ items, collapsed }: { items: readonly { to: string; label: string; icon: any; badge?: string }[]; collapsed: boolean }) {
+  return (
+    <div className="space-y-0.5">
+      {items.map(({ to, label, icon: Icon, badge }) => (
+        <Link
+          key={to}
+          to={to}
+          title={collapsed ? label : undefined}
+          className="group flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-[color:var(--slate-light)] transition-colors hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)] [&.active]:bg-[color:var(--navy-deep)] [&.active]:text-[color:var(--gold-accent)] [&.active]:border [&.active]:border-[color:var(--border-glass)]"
+          activeProps={{ className: "active" }}
+        >
+          <Icon className="size-4 shrink-0" />
+          {!collapsed && (
+            <>
+              <span className="flex-1 truncate">{label}</span>
+              {badge && <span className="rounded-md border border-[color:var(--border-glass)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[color:var(--gold-accent)]">{badge}</span>}
+            </>
+          )}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
+  const { theme, toggle } = useThemeStore();
   const operator = useOperatorStore((s) => s.operator);
   const operators = useOperatorStore((s) => s.operators);
   const setOperator = useOperatorStore((s) => s.setOperator);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isPresenter = pathname.includes("/apresentar");
-
-  useEffect(() => { init(); initOp(); ensureSeed(); }, [init, initOp]);
-
-  if (isPresenter) return null;
+  const title = ROUTE_TITLES[pathname] ?? "";
+  const isDashboard = pathname === "/dashboard" || pathname === "/";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[color:var(--border-card)] bg-[color:var(--navy-surface)]/85 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[1400px] items-center gap-4 px-4 py-3 md:px-6">
-        <Link to="/dashboard" className="flex items-center gap-2 shrink-0">
-          <div className="grid size-9 place-items-center rounded-lg bg-gradient-to-br from-[color:var(--gold-accent)] to-[color:var(--gold-accent-hover)] text-[#0b0f1a] shadow-[var(--shadow-gold)]">
-            <Sparkles className="size-5" />
-          </div>
-          <div className="hidden sm:block">
-            <div className="font-display text-sm font-bold leading-tight">SaaS Método V3</div>
-            <div className="text-[10px] uppercase tracking-widest text-[color:var(--slate-light)]">Sistema Comercial PAI</div>
-          </div>
-        </Link>
+    <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[color:var(--border-card)] bg-[color:var(--navy-surface)]/85 px-4 py-3 backdrop-blur-xl md:px-6">
+      <button onClick={onToggleSidebar} className="grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)] md:hidden" aria-label="Menu">
+        <PanelLeftOpen className="size-4" />
+      </button>
 
-        <nav className="ml-2 hidden flex-1 items-center gap-1 md:flex">
-          {NAV.map(({ to, label, icon: Icon }) => (
-            <Link
-              key={to}
-              to={to}
-              className="group flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-[color:var(--slate-light)] transition-colors hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)] [&.active]:bg-[color:var(--navy-deep)] [&.active]:text-[color:var(--gold-accent)]"
-              activeProps={{ className: "active" }}
-            >
-              <Icon className="size-4" />
-              <span>{label}</span>
-            </Link>
-          ))}
-        </nav>
+      <nav className="flex min-w-0 items-center gap-2 text-sm">
+        <Link to="/dashboard" className="text-[color:var(--slate-light)] transition hover:text-[color:var(--text-main)]">Dashboard</Link>
+        {!isDashboard && title && (
+          <>
+            <ChevronRight className="size-3.5 text-[color:var(--slate-light)]" />
+            <span className="truncate font-semibold text-[color:var(--gold-accent)]">{title}</span>
+          </>
+        )}
+      </nav>
 
-        <div className="ml-auto flex items-center gap-2">
-          <select
-            value={operator}
-            onChange={(e) => setOperator(e.target.value)}
-            className="input-field !w-auto !py-1.5 text-xs"
-            aria-label="Operador atual"
-          >
+      <div className="ml-auto flex items-center gap-2">
+        <div className="hidden items-center gap-2 rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] px-3 py-1.5 sm:flex">
+          <User className="size-3.5 text-[color:var(--slate-light)]" />
+          <span className="text-xs text-[color:var(--slate-light)]">Operador:</span>
+          <select value={operator} onChange={(e) => setOperator(e.target.value)} className="bg-transparent text-xs font-semibold text-[color:var(--text-main)] outline-none" aria-label="Operador">
             {operators.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
-          <button
-            onClick={toggle}
-            className="btn-ghost !p-2"
-            aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
-            title="Alternar tema"
-          >
-            {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </button>
         </div>
+        <div className="hidden items-center gap-1.5 rounded-md border border-[color:var(--border-glass)] bg-gradient-to-br from-[color:var(--gold-accent)]/10 to-transparent px-3 py-1.5 md:flex">
+          <Sparkles className="size-3.5 text-[color:var(--gold-accent)]" />
+          <span className="text-xs font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Mesa V3</span>
+        </div>
+        <button onClick={toggle} className="grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]" aria-label="Alternar tema" title="Alternar tema">
+          {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+        </button>
       </div>
-
-      <nav className="flex overflow-x-auto scrollbar-hidden border-t border-[color:var(--border-card)] px-2 py-1 md:hidden">
-        {NAV.map(({ to, label, icon: Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            className="flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-[color:var(--slate-light)] [&.active]:text-[color:var(--gold-accent)]"
-            activeProps={{ className: "active" }}
-          >
-            <Icon className="size-3.5" /> {label}
-          </Link>
-        ))}
-      </nav>
     </header>
   );
 }
@@ -188,10 +231,62 @@ function Header() {
 const qc = new QueryClient();
 
 function RootComponent() {
+  const { init } = useThemeStore();
+  const initOp = useOperatorStore((s) => s.init);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isPresenter = pathname.includes("/apresentar");
+
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    init();
+    initOp();
+    ensureSeed();
+    try {
+      setCollapsed(localStorage.getItem("mv3-sidebar") === "1");
+    } catch {}
+  }, [init, initOp]);
+
+  const toggleCollapsed = () => {
+    setCollapsed((v) => {
+      const next = !v;
+      try { localStorage.setItem("mv3-sidebar", next ? "1" : "0"); } catch {}
+      return next;
+    });
+  };
+
+  if (isPresenter) {
+    return (
+      <QueryClientProvider client={qc}>
+        <Outlet />
+      </QueryClientProvider>
+    );
+  }
+
   return (
     <QueryClientProvider client={qc}>
-      <Header />
-      <Outlet />
+      <div className="min-h-screen">
+        {/* desktop sidebar */}
+        <div className="hidden md:block">
+          <Sidebar collapsed={collapsed} onToggle={toggleCollapsed} />
+        </div>
+        {/* mobile drawer */}
+        {mobileOpen && (
+          <>
+            <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={() => setMobileOpen(false)} />
+            <div className="md:hidden">
+              <Sidebar collapsed={false} onToggle={() => setMobileOpen(false)} />
+            </div>
+          </>
+        )}
+        <div className={`transition-[padding] duration-200 ${collapsed ? "md:pl-[68px]" : "md:pl-[240px]"}`}>
+          <TopBar onToggleSidebar={() => setMobileOpen(true)} />
+          <main>
+            <Outlet />
+          </main>
+        </div>
+      </div>
     </QueryClientProvider>
   );
 }

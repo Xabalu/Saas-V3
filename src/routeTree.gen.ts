@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as TemplatesRouteImport } from './routes/templates'
 import { Route as ProgressoRouteImport } from './routes/progresso'
+import { Route as NichosRouteImport } from './routes/nichos'
 import { Route as EscoposRouteImport } from './routes/escopos'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ClientesRouteImport } from './routes/clientes'
@@ -25,6 +26,11 @@ const TemplatesRoute = TemplatesRouteImport.update({
 const ProgressoRoute = ProgressoRouteImport.update({
   id: '/progresso',
   path: '/progresso',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NichosRoute = NichosRouteImport.update({
+  id: '/nichos',
+  path: '/nichos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EscoposRoute = EscoposRouteImport.update({
@@ -58,6 +64,7 @@ export interface FileRoutesByFullPath {
   '/clientes': typeof ClientesRoute
   '/dashboard': typeof DashboardRoute
   '/escopos': typeof EscoposRoute
+  '/nichos': typeof NichosRoute
   '/progresso': typeof ProgressoRoute
   '/templates': typeof TemplatesRouteWithChildren
   '/templates/$id/apresentar': typeof TemplatesIdApresentarRoute
@@ -67,6 +74,7 @@ export interface FileRoutesByTo {
   '/clientes': typeof ClientesRoute
   '/dashboard': typeof DashboardRoute
   '/escopos': typeof EscoposRoute
+  '/nichos': typeof NichosRoute
   '/progresso': typeof ProgressoRoute
   '/templates': typeof TemplatesRouteWithChildren
   '/templates/$id/apresentar': typeof TemplatesIdApresentarRoute
@@ -77,6 +85,7 @@ export interface FileRoutesById {
   '/clientes': typeof ClientesRoute
   '/dashboard': typeof DashboardRoute
   '/escopos': typeof EscoposRoute
+  '/nichos': typeof NichosRoute
   '/progresso': typeof ProgressoRoute
   '/templates': typeof TemplatesRouteWithChildren
   '/templates/$id/apresentar': typeof TemplatesIdApresentarRoute
@@ -88,6 +97,7 @@ export interface FileRouteTypes {
     | '/clientes'
     | '/dashboard'
     | '/escopos'
+    | '/nichos'
     | '/progresso'
     | '/templates'
     | '/templates/$id/apresentar'
@@ -97,6 +107,7 @@ export interface FileRouteTypes {
     | '/clientes'
     | '/dashboard'
     | '/escopos'
+    | '/nichos'
     | '/progresso'
     | '/templates'
     | '/templates/$id/apresentar'
@@ -106,6 +117,7 @@ export interface FileRouteTypes {
     | '/clientes'
     | '/dashboard'
     | '/escopos'
+    | '/nichos'
     | '/progresso'
     | '/templates'
     | '/templates/$id/apresentar'
@@ -116,6 +128,7 @@ export interface RootRouteChildren {
   ClientesRoute: typeof ClientesRoute
   DashboardRoute: typeof DashboardRoute
   EscoposRoute: typeof EscoposRoute
+  NichosRoute: typeof NichosRoute
   ProgressoRoute: typeof ProgressoRoute
   TemplatesRoute: typeof TemplatesRouteWithChildren
 }
@@ -134,6 +147,13 @@ declare module '@tanstack/react-router' {
       path: '/progresso'
       fullPath: '/progresso'
       preLoaderRoute: typeof ProgressoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/nichos': {
+      id: '/nichos'
+      path: '/nichos'
+      fullPath: '/nichos'
+      preLoaderRoute: typeof NichosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/escopos': {
@@ -191,6 +211,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClientesRoute: ClientesRoute,
   DashboardRoute: DashboardRoute,
   EscoposRoute: EscoposRoute,
+  NichosRoute: NichosRoute,
   ProgressoRoute: ProgressoRoute,
   TemplatesRoute: TemplatesRouteWithChildren,
 }
