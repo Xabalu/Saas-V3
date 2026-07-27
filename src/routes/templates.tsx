@@ -75,7 +75,7 @@ function NichesManager() {
 function NicheEditor({ niche }: { niche: Niche }) {
   const [n, setN] = useState<Niche>(niche);
   const dirty = JSON.stringify(n) !== JSON.stringify(niche);
-  const save = async () => { await db.niches.update(niche.id!, n); };
+  const save = async () => { await db.niches.update(niche.id!, n as any); };
   const del = async () => { if (confirm("Excluir nicho?")) await db.niches.delete(niche.id!); };
   const addQ = () => setN({ ...n, questions: [...n.questions, { id: crypto.randomUUID(), title: "Nova pergunta", text: "", active: true }] });
   return (
@@ -152,7 +152,7 @@ function TemplatesManager() {
 function TemplateEditor({ template }: { template: Template }) {
   const [t, setT] = useState<Template>(template);
   const dirty = JSON.stringify(t) !== JSON.stringify(template);
-  const save = async () => { await db.templates.update(template.id!, t); };
+  const save = async () => { await db.templates.update(template.id!, t as any); };
   const del = async () => { if (confirm("Excluir template?")) await db.templates.delete(template.id!); };
   const addSlide = () => setT({ ...t, slides: [...t.slides, { id: crypto.randomUUID(), title: "Novo slide", body: "" }] });
   return (
