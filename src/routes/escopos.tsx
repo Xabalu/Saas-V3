@@ -207,13 +207,16 @@ function PropostasV3Page() {
             </span>
           </div>
 
-          <div className="a4-page a4-corporate animate-fade-in">
-            <A4Header plano={plano} nivelAcesso={nivelAcesso} dataEmissao={dataEmissao} statusDoc={statusDoc} />
-            <A4PlanBanner plano={plano} clientDisplay={clientDisplay} />
-            <A4Deliverables plano={plano} />
-            <A4InvestmentTable plano={plano} />
-            <A4Insight />
-            <A4Footer />
+          {/* Wrapper com scroll horizontal para preservar o A4 sem cortar */}
+          <div className="a4-scroll overflow-x-auto">
+            <div className="a4-page a4-corporate animate-fade-in">
+              <A4Header plano={plano} nivelAcesso={nivelAcesso} dataEmissao={dataEmissao} statusDoc={statusDoc} />
+              <A4PlanBanner plano={plano} clientDisplay={clientDisplay} />
+              <A4Deliverables plano={plano} />
+              <A4InvestmentTable plano={plano} />
+              <A4Insight />
+              <A4Footer />
+            </div>
           </div>
         </div>
       </div>
