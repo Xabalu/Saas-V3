@@ -278,6 +278,7 @@ function RootComponent() {
   if (isPresenter) {
     return (
       <QueryClientProvider client={qc}>
+        <RouteProgress />
         <Outlet />
       </QueryClientProvider>
     );
