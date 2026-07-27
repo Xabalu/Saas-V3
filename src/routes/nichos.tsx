@@ -46,7 +46,7 @@ function NichosPage() {
         <input className="input-field !pl-9" placeholder="Buscar por nome ou descrição do nicho..." value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="stagger-children grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {filtered.map((n) => (
           <div key={n.id} className="glass-card group relative p-5 transition hover:border-[color:var(--border-glass)]">
             <div className="mb-3 flex items-start justify-between">
