@@ -45,7 +45,7 @@ function DashboardPage() {
       </div>
 
       {/* KPI grid */}
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="stagger-children mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi icon={<Users className="size-4" />} label="Leads em Negociação" value={String(leadsAtivos)} sub="Cadastros no funil ativo" tone="gold" />
         <Kpi icon={<CheckCircle2 className="size-4" />} label="Clientes Fechados" value={String(ativos.length)} sub="Contratos ativos" tone="success" />
         <Kpi icon={<DollarSign className="size-4" />} label="Pipeline Estimado" value={brl(pipelineEstimado)} sub="Oportunidades em aberto" tone="info" />
@@ -94,7 +94,7 @@ function DashboardPage() {
       {/* Módulos */}
       <div className="mb-6">
         <h2 className="mb-3 inline-flex items-center gap-2 font-display text-lg font-bold"><Layers className="size-4 text-[color:var(--gold-accent)]" /> Navegação por Módulos</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="stagger-children grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <ModuleCard to="/progresso" icon={<KanbanSquare className="size-5" />} tone="info" title="Progresso do Cliente (CRM)" desc="Kanban comercial com reuniões RN1/RN2." />
           <ModuleCard to="/nichos" icon={<BookOpen className="size-5" />} tone="warning" title="Banco de Nichos" desc="Roteiros e perguntas de qualificação por nicho." />
           <ModuleCard to="/templates" icon={<MonitorPlay className="size-5" />} tone="purple" title="Biblioteca de Templates" desc="Slides das apresentações RN1/RN2." />

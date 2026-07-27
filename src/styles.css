@@ -213,12 +213,13 @@ body {
   font-weight: 600;
   border-radius: calc(var(--radius) - 0.25rem);
   padding: 0.55rem 1rem;
-  transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, filter 0.2s ease;
   &:hover {
     filter: brightness(1.05);
     box-shadow: var(--shadow-gold);
-    transform: translateY(-1px);
+    transform: translateY(-2px);
   }
+  &:active { transform: translateY(0) scale(0.98); }
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
@@ -232,11 +233,12 @@ body {
   border: 1px solid var(--border-card);
   border-radius: calc(var(--radius) - 0.25rem);
   padding: 0.5rem 0.9rem;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
   &:hover {
     background: var(--navy-deep);
     border-color: var(--border-glass);
   }
+  &:active { transform: scale(0.97); }
 }
 
 @utility input-field {
