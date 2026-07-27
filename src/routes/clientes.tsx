@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useLiveQuery } from "dexie-react-hooks";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Search } from "lucide-react";
 import { db, type Client } from "@/lib/db";
 import { brl } from "@/lib/utils/currency";
@@ -76,9 +77,17 @@ function ClientesPage() {
 
 function ClientDetail({ client, onClose, columns }: { client: Client; onClose: () => void; columns: any[] }) {
   const stageLabel = (k?: string) => columns.find((c) => c.key === k)?.label ?? k ?? "—";
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
-      <div className="glass-card max-h-[90vh] w-full max-w-3xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div className="fixed inset-0 z-[90] grid min-h-dvh place-items-center overflow-y-auto bg-[color:var(--modal-backdrop)] p-3 backdrop-blur-sm sm:p-4 animate-tab-in" onClick={onClose}>
+      <div className="glass-card animate-scale-in max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[color:var(--border-card)] px-5 py-3">
           <div>
             <h3 className="font-display font-semibold">{client.name}</h3>
@@ -122,7 +131,8 @@ function ClientDetail({ client, onClose, columns }: { client: Client; onClose: (
           </section>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
