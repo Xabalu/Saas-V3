@@ -312,7 +312,7 @@ function RootComponent() {
             </div>
           </>
         )}
-        <div className={`transition-[padding] duration-300 ease-out ${collapsed ? "md:pl-[68px]" : "md:pl-[240px]"}`}>
+        <div className={`transition-[padding] duration-300 ease-out ${collapsed ? "md:pl-[72px]" : "md:pl-[248px]"}`}>
           <TopBar onToggleSidebar={() => setMobileOpen(true)} />
           <main key={pathname} className="route-transition">
             <Outlet />
