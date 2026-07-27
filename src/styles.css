@@ -332,6 +332,14 @@ body {
   border-radius: 8px;
 }
 
+/* A4 corporativo: sempre em fundo branco para fidelidade impressa */
+.a4-corporate {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  font-family: var(--font-sans);
+}
+.a4-corporate * { color: inherit; }
+
 @media print {
   @page {
     size: A4;
