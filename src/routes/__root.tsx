@@ -121,19 +121,24 @@ const ROUTE_TITLES: Record<string, string> = {
 function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-30 flex flex-col border-r border-[color:var(--border-card)] bg-[color:var(--navy-surface)] transition-[width] duration-200 ${collapsed ? "w-[68px]" : "w-[240px]"}`}
+      className={`fixed inset-y-0 left-0 z-30 flex flex-col border-r border-[color:var(--border-card)] bg-[color:var(--navy-surface)] transition-[width] duration-300 ${collapsed ? "w-[72px]" : "w-[248px]"}`}
+      style={{ transitionTimingFunction: "var(--ease-emphasized)" }}
     >
       <div className="flex items-center gap-3 px-4 py-4 border-b border-[color:var(--border-card)]">
-        <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[color:var(--gold-accent)] to-[color:var(--gold-accent-hover)] text-[#0b0f1a] shadow-[var(--shadow-gold)] font-display font-bold">V3</div>
+        <div className="mv3-logo grid size-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[color:var(--gold-accent)] to-[color:var(--gold-accent-hover)] text-[#0b0f1a] font-display font-bold">
+          <span className="relative z-[1] text-[13px] tracking-tight">V3</span>
+        </div>
         {!collapsed && (
-          <div className="min-w-0">
-            <div className="font-display text-sm font-bold leading-tight truncate">SAAS V3</div>
-            <div className="text-[10px] uppercase tracking-widest text-[color:var(--slate-light)]">Método V3</div>
+          <div className="min-w-0 animate-slide-in-left">
+            <div className="font-display text-sm font-bold leading-tight truncate tracking-tight">
+              SAAS <span className="text-[color:var(--gold-accent)]">V3</span>
+            </div>
+            <div className="text-[10px] uppercase tracking-[0.22em] text-[color:var(--slate-light)]">Método V3</div>
           </div>
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-2 py-4 space-y-4">
+      <nav className="flex-1 overflow-y-auto px-2 py-4 space-y-5 scrollbar-hidden">
         <SidebarGroup items={NAV_TOP} collapsed={collapsed} />
         <SidebarSection label="Fluxo Externo" collapsed={collapsed} />
         <SidebarGroup items={NAV_EXTERNO} collapsed={collapsed} />
@@ -144,10 +149,12 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
       <div className="border-t border-[color:var(--border-card)] p-2">
         <button
           onClick={onToggle}
-          className="flex w-full items-center justify-center rounded-md p-2 text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)]"
+          className="press flex w-full items-center justify-center rounded-md p-2 text-[color:var(--slate-light)] transition-colors duration-200 hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
           aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
         >
-          {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+          <span className="inline-block transition-transform duration-300" style={{ transform: collapsed ? "rotate(0deg)" : "rotate(180deg)" }}>
+            <PanelLeftOpen className="size-4" />
+          </span>
         </button>
       </div>
     </aside>
@@ -156,25 +163,29 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
 
 function SidebarSection({ label, collapsed }: { label: string; collapsed: boolean }) {
   if (collapsed) return <div className="mx-3 border-t border-[color:var(--border-card)]" />;
-  return <div className="px-3 pt-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[color:var(--slate-light)]">{label}</div>;
+  return <div className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-[color:var(--slate-light)]">{label}</div>;
 }
 
 function SidebarGroup({ items, collapsed }: { items: readonly { to: string; label: string; icon: any; badge?: string }[]; collapsed: boolean }) {
   return (
-    <div className="space-y-0.5">
+    <div className="space-y-1">
       {items.map(({ to, label, icon: Icon, badge }) => (
         <Link
           key={to}
           to={to}
           title={collapsed ? label : undefined}
-          className="group flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-[color:var(--slate-light)] transition-colors hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)] [&.active]:bg-[color:var(--navy-deep)] [&.active]:text-[color:var(--gold-accent)] [&.active]:border [&.active]:border-[color:var(--border-glass)]"
+          className={`mv3-nav-item group flex items-center gap-3 rounded-md text-sm font-medium text-[color:var(--slate-light)] ${collapsed ? "justify-center px-2 py-2.5" : "px-3 py-2"}`}
           activeProps={{ className: "active" }}
         >
-          <Icon className="size-4 shrink-0" />
+          <Icon className="mv3-nav-icon size-4 shrink-0" />
           {!collapsed && (
             <>
               <span className="flex-1 truncate">{label}</span>
-              {badge && <span className="rounded-md border border-[color:var(--border-glass)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[color:var(--gold-accent)]">{badge}</span>}
+              {badge ? (
+                <span className="rounded-md border border-[color:var(--border-glass)] bg-[color:var(--gold-accent)]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[color:var(--gold-accent)]">{badge}</span>
+              ) : (
+                <span className="mv3-nav-dot" />
+              )}
             </>
           )}
         </Link>
@@ -301,7 +312,7 @@ function RootComponent() {
             </div>
           </>
         )}
-        <div className={`transition-[padding] duration-300 ease-out ${collapsed ? "md:pl-[68px]" : "md:pl-[240px]"}`}>
+        <div className={`transition-[padding] duration-300 ease-out ${collapsed ? "md:pl-[72px]" : "md:pl-[248px]"}`}>
           <TopBar onToggleSidebar={() => setMobileOpen(true)} />
           <main key={pathname} className="route-transition">
             <Outlet />
