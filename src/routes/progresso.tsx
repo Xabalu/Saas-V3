@@ -372,7 +372,6 @@ function Modal({ title, subtitle, onClose, children, footer, wide }: { title: st
     </div>
   );
 }
-...
 function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: () => void }) {
   const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
   const operator = useOperatorStore((s) => s.operator);
