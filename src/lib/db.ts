@@ -1,0 +1,208 @@
+import Dexie, { type Table } from "dexie";
+
+export type StageKey =
+  | "lead"
+  | "diagnostico"
+  | "proposta"
+  | "proposta_analise"
+  | "contrato_analise"
+  | "cliente"
+  | "proposta_excluida"
+  | "proposta_recusada";
+
+export interface HistoryEntry {
+  at: number;
+  operator: string;
+  action: string;
+  from?: StageKey;
+  to?: StageKey;
+  delta?: Record<string, unknown>;
+}
+
+export interface Client {
+  id?: number;
+  name: string;
+  company?: string;
+  whatsapp?: string;
+  email?: string;
+  cpfCnpj?: string;
+  city?: string;
+  uf?: string;
+  stage: StageKey;
+  nicheId?: number;
+  estimatedValue?: number;
+  proposalValue?: number;
+  closedValue?: number;
+  responsible?: string;
+  reason?: string;
+  order: number;
+  history: HistoryEntry[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface NicheQuestion {
+  id: string;
+  title: string;
+  text: string;
+  active: boolean;
+}
+
+export interface Niche {
+  id?: number;
+  name: string;
+  description?: string;
+  questions: NicheQuestion[];
+  createdAt: number;
+}
+
+export interface Slide {
+  id: string;
+  title: string;
+  body: string;
+}
+
+export interface Template {
+  id?: number;
+  type: "RN1" | "RN2";
+  name: string;
+  slides: Slide[];
+  questionInsertAfterSlide: number;
+  createdAt: number;
+}
+
+export interface PipelineColumn {
+  id?: number;
+  key: StageKey;
+  label: string;
+  color: string;
+  order: number;
+}
+
+export interface PlanoEscopo {
+  id?: number;
+  name: string;
+  description: string;
+  price: number;
+  isDefault: boolean;
+}
+
+class MethodDB extends Dexie {
+  clients!: Table<Client, number>;
+  niches!: Table<Niche, number>;
+  templates!: Table<Template, number>;
+  pipelineColumns!: Table<PipelineColumn, number>;
+  planosEscopos!: Table<PlanoEscopo, number>;
+
+  constructor() {
+    super("saas-metodo-v3");
+    this.version(1).stores({
+      clients: "++id, stage, nicheId, order, createdAt, updatedAt",
+      niches: "++id, name, createdAt",
+      templates: "++id, type, name, createdAt",
+      pipelineColumns: "++id, key, order",
+      planosEscopos: "++id, name, isDefault",
+    });
+  }
+}
+
+export const db = new MethodDB();
+
+export const DEFAULT_COLUMNS: Omit<PipelineColumn, "id">[] = [
+  { key: "lead", label: "QUALIFICAÇÃO", color: "#c5a880", order: 0 },
+  { key: "diagnostico", label: "REU. DIAGNÓSTICO", color: "#3b82f6", order: 1 },
+  { key: "proposta", label: "REU. PROPOSTA", color: "#8b5cf6", order: 2 },
+  { key: "proposta_analise", label: "ANÁLISE PPT", color: "#f59e0b", order: 3 },
+  { key: "contrato_analise", label: "ANÁLISE CTT", color: "#f97316", order: 4 },
+  { key: "cliente", label: "CLIENTE ATIVO", color: "#10b981", order: 5 },
+  { key: "proposta_excluida", label: "PPT EXCLUÍDA", color: "#64748b", order: 6 },
+  { key: "proposta_recusada", label: "PPT RECUSADA", color: "#ef4444", order: 7 },
+];
+
+async function seed() {
+  const colCount = await db.pipelineColumns.count();
+  if (colCount === 0) await db.pipelineColumns.bulkAdd(DEFAULT_COLUMNS as PipelineColumn[]);
+
+  const nicheCount = await db.niches.count();
+  if (nicheCount === 0) {
+    const now = Date.now();
+    await db.niches.bulkAdd([
+      {
+        name: "Odontologia",
+        description: "Clínicas odontológicas e consultórios",
+        createdAt: now,
+        questions: [
+          { id: crypto.randomUUID(), title: "Especialidades", text: "Quais especialidades sua clínica oferece hoje?", active: true },
+          { id: crypto.randomUUID(), title: "Ticket médio", text: "Qual o ticket médio por paciente?", active: true },
+          { id: crypto.randomUUID(), title: "Origem de pacientes", text: "De onde vêm hoje os seus pacientes?", active: true },
+        ],
+      },
+      {
+        name: "Estética",
+        description: "Clínicas de estética e beleza",
+        createdAt: now,
+        questions: [
+          { id: crypto.randomUUID(), title: "Serviços top", text: "Quais os 3 serviços mais vendidos?", active: true },
+          { id: crypto.randomUUID(), title: "Recompra", text: "Qual a taxa de recompra dos clientes?", active: true },
+        ],
+      },
+      {
+        name: "Direito",
+        description: "Escritórios de advocacia",
+        createdAt: now,
+        questions: [
+          { id: crypto.randomUUID(), title: "Áreas de atuação", text: "Quais são as áreas do escritório?", active: true },
+          { id: crypto.randomUUID(), title: "Honorários", text: "Como são estruturados os honorários?", active: true },
+        ],
+      },
+    ]);
+  }
+
+  const tplCount = await db.templates.count();
+  if (tplCount === 0) {
+    const now = Date.now();
+    await db.templates.bulkAdd([
+      {
+        type: "RN1",
+        name: "Diagnóstico Padrão",
+        questionInsertAfterSlide: 2,
+        createdAt: now,
+        slides: [
+          { id: crypto.randomUUID(), title: "Bem-vindo", body: "Reunião de Diagnóstico Estratégico" },
+          { id: crypto.randomUUID(), title: "Sobre nós", body: "Somos especialistas em crescimento comercial." },
+          { id: crypto.randomUUID(), title: "Objetivo", body: "Entender o cenário atual do seu negócio." },
+          { id: crypto.randomUUID(), title: "Próximos passos", body: "Análise dos dados e proposta comercial." },
+        ],
+      },
+      {
+        type: "RN2",
+        name: "Proposta Comercial Padrão",
+        questionInsertAfterSlide: 1,
+        createdAt: now,
+        slides: [
+          { id: crypto.randomUUID(), title: "Proposta Comercial", body: "Solução personalizada para o seu negócio" },
+          { id: crypto.randomUUID(), title: "Diagnóstico", body: "Consolidação do que foi levantado." },
+          { id: crypto.randomUUID(), title: "Entregáveis", body: "Escopo detalhado da solução." },
+          { id: crypto.randomUUID(), title: "Investimento", body: "Planos Bronze, Prata e Ouro." },
+          { id: crypto.randomUUID(), title: "Fechamento", body: "Vamos começar?" },
+        ],
+      },
+    ]);
+  }
+
+  const planosCount = await db.planosEscopos.count();
+  if (planosCount === 0) {
+    await db.planosEscopos.bulkAdd([
+      { name: "Bronze", description: "Essencial para começar", price: 1997, isDefault: true },
+      { name: "Prata", description: "Solução intermediária", price: 3997, isDefault: false },
+      { name: "Ouro", description: "Solução completa premium", price: 6997, isDefault: false },
+    ]);
+  }
+}
+
+let seedPromise: Promise<void> | null = null;
+export function ensureSeed() {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (!seedPromise) seedPromise = seed();
+  return seedPromise;
+}
