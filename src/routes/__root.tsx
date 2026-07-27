@@ -286,6 +286,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={qc}>
+      <RouteProgress />
       <div className="min-h-screen">
         {/* desktop sidebar */}
         <div className="hidden md:block">
