@@ -13,6 +13,7 @@
   --navy-deep: #1e293b;
   --border-card: rgba(255, 255, 255, 0.1);
   --border-glass: rgba(197, 168, 128, 0.25);
+  --modal-backdrop: rgba(0, 0, 0, 0.72);
   --gold-accent: #c5a880;
   --gold-accent-hover: #d4bb92;
   --text-main: #f8fafc;
@@ -48,6 +49,7 @@
   --navy-deep: #f1f5f9;
   --border-card: rgba(15, 23, 42, 0.1);
   --border-glass: rgba(180, 140, 90, 0.3);
+  --modal-backdrop: rgba(15, 23, 42, 0.62);
   --gold-accent: #a17a4a;
   --gold-accent-hover: #8a6538;
   --text-main: #0f172a;
