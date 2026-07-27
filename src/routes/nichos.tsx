@@ -134,6 +134,7 @@ function NicheEditorModal({ niche, onClose }: { niche: Niche; onClose: () => voi
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
