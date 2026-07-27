@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useLiveQuery } from "dexie-react-hooks";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Plus, Trash2, Check, Search, BookOpen, Pencil } from "lucide-react";
 import { db, type Niche } from "@/lib/db";
 
@@ -88,9 +89,17 @@ function NicheEditorModal({ niche, onClose }: { niche: Niche; onClose: () => voi
   const [n, setN] = useState<Niche>(niche);
   const save = async () => { await db.niches.update(niche.id!, n as any); onClose(); };
   const addQ = () => setN({ ...n, questions: [...n.questions, { id: crypto.randomUUID(), title: "Nova pergunta", text: "", active: true }] });
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
-      <div className="glass-card max-h-[92vh] w-full max-w-3xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div className="fixed inset-0 z-[90] grid min-h-dvh place-items-center overflow-y-auto bg-[color:var(--modal-backdrop)] p-3 backdrop-blur-sm sm:p-4 animate-tab-in" onClick={onClose}>
+      <div className="glass-card animate-scale-in max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[color:var(--border-card)] px-5 py-3">
           <h3 className="font-display font-semibold">Editar Nicho</h3>
           <button className="btn-gold text-xs" onClick={save}><Check className="mr-1 inline size-4" /> Salvar</button>
