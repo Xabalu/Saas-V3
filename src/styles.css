@@ -338,7 +338,8 @@ body {
   color: #0f172a !important;
   font-family: var(--font-sans);
 }
-.a4-corporate * { color: inherit; }
+/* Do NOT force `color: inherit` on all descendants — that would flatten
+   intentional muted grays (#475569 / #0f172a/85) used across the A4 body. */
 
 @media print {
   @page {
