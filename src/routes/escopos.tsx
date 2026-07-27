@@ -23,7 +23,7 @@ interface ScopeItem { id: string; category: string; title: string; done: boolean
 
 function EscoposPage() {
   const { clientId } = Route.useSearch();
-  const client = useLiveQuery(() => async () => (clientId ? await db.clients.get(clientId) : undefined), [clientId]);
+  const client = useLiveQuery(async () => (clientId ? await db.clients.get(clientId) : undefined), [clientId]);
   const planos = useLiveQuery(() => db.planosEscopos.toArray(), []) ?? [];
   const [title, setTitle] = useState("Proposta Comercial");
   const [items, setItems] = useState<ScopeItem[]>([
