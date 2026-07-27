@@ -372,6 +372,44 @@ function Modal({ title, subtitle, onClose, children, footer, wide }: { title: st
     </div>
   );
 }
+
+function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { client: Client; toStage: StageKey; niches: any[]; onCancel: () => void; onSubmit: (delta: Record<string, unknown>) => void }) {
+  const reqs = REQUIREMENTS[toStage] ?? [];
+  const [values, setValues] = useState<Record<string, any>>({});
+  return (
+    <Modal title={`Complete os dados para mover: ${toStage}`} onClose={onCancel} wide
+      footer={
+        <>
+          <button className="btn-ghost" onClick={onCancel}>Cancelar</button>
+          <button className="btn-gold" onClick={() => onSubmit(values)}>Confirmar movimentação</button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {reqs.map((r) => (
+          <div key={String(r.field)}>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">{r.label}</label>
+            {r.type === "niche" ? (
+              <select className="input-field" value={values[r.field as string] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [r.field]: Number(e.target.value) }))}>
+                <option value="">Selecione…</option>
+                {niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+              </select>
+            ) : r.type === "textarea" ? (
+              <textarea rows={3} className="input-field" value={values[r.field as string] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [r.field]: e.target.value }))} />
+            ) : r.type === "number" ? (
+              <input className="input-field" inputMode="numeric" value={values[r.field as string] !== undefined ? brl(values[r.field as string]) : ""} onChange={(e) => setValues((v) => ({ ...v, [r.field]: parseBRLInput(e.target.value) }))} />
+            ) : r.type === "cpf-cnpj" ? (
+              <input className="input-field" value={values[r.field as string] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [r.field]: maskCpfCnpj(e.target.value) }))} />
+            ) : (
+              <input className="input-field" value={values[r.field as string] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [r.field]: e.target.value }))} />
+            )}
+          </div>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
 function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: () => void }) {
   const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
   const operator = useOperatorStore((s) => s.operator);
