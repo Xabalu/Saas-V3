@@ -230,6 +230,25 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
 
 const qc = new QueryClient();
 
+function RouteProgress() {
+  const isLoading = useRouterState({ select: (s) => s.isLoading || s.status === "pending" });
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (isLoading) {
+      setVisible(true);
+      return;
+    }
+    const t = setTimeout(() => setVisible(false), 220);
+    return () => clearTimeout(t);
+  }, [isLoading]);
+  if (!visible) return null;
+  return (
+    <div className="route-progress" role="progressbar" aria-label="Carregando" aria-busy="true">
+      <div className="route-progress__bar" />
+    </div>
+  );
+}
+
 function RootComponent() {
   const { init } = useThemeStore();
   const initOp = useOperatorStore((s) => s.init);
