@@ -22,8 +22,8 @@ function PresenterPage() {
   const { clientId, nicheId } = Route.useSearch();
   const navigate = useNavigate();
   const template = useLiveQuery(() => db.templates.get(Number(id)), [id]);
-  const niche = useLiveQuery(() => (nicheId ? db.niches.get(nicheId) : Promise.resolve(undefined)), [nicheId]);
-  const client = useLiveQuery(() => (clientId ? db.clients.get(clientId) : Promise.resolve(undefined)), [clientId]);
+  const niche = useLiveQuery(() => async () => (nicheId ? await db.niches.get(nicheId) : undefined), [nicheId]);
+  const client = useLiveQuery(() => async () => (clientId ? await db.clients.get(clientId) : undefined), [clientId]);
 
   const slides: Slide[] = useMemo(() => {
     if (!template) return [];
