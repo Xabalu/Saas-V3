@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useLiveQuery } from "dexie-react-hooks";
+import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
@@ -333,43 +334,49 @@ function ClientCard({ client, onDelete, onPresent, onScope, showPresent, draggin
 }
 
 function Modal({ title, subtitle, onClose, children, footer, wide }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
+  const [mounted, setMounted] = useState(false);
+
   useEffect(() => {
+    setMounted(true);
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
   }, [onClose]);
+
+  if (!mounted) return null;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm animate-tab-in" onClick={onClose}>
+    createPortal(<div className="fixed inset-0 z-[90] grid min-h-dvh place-items-center overflow-y-auto bg-[color:var(--modal-backdrop)] p-3 backdrop-blur-sm sm:p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`glass-card flex w-full ${wide ? "max-w-3xl" : "max-w-md"} max-h-[92vh] flex-col overflow-hidden shadow-2xl`}
+        className={`glass-card animate-scale-in my-auto flex w-full ${wide ? "max-w-3xl" : "max-w-md"} max-h-[calc(100dvh-2rem)] flex-col overflow-hidden shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[color:var(--border-card)] px-6 py-4">
-          <div>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 border-b border-[color:var(--border-card)] px-4 py-3 sm:px-6 sm:py-4">
+          <div className="min-w-0">
             <h3 className="font-display text-lg font-semibold leading-tight">{title}</h3>
             {subtitle && <p className="mt-0.5 text-xs text-[color:var(--slate-light)]">{subtitle}</p>}
           </div>
           <button
             aria-label="Fechar"
             onClick={onClose}
-            className="rounded-md p-1.5 text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)]"
+            className="shrink-0 rounded-md p-1.5 text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)]"
           >
             <X className="size-4" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">{children}</div>
         {footer && (
-          <div className="flex items-center justify-end gap-2 border-t border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/40 px-6 py-3">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/40 px-4 py-3 sm:px-6">
             {footer}
           </div>
         )}
       </div>
-    </div>
+    </div>, document.body)
   );
 }
 
@@ -430,10 +437,12 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
 
   const save = async () => {
     if (!validate() || saving) return;
+    const name = f.name?.trim();
+    if (!name) return;
     setSaving(true);
     const now = Date.now();
     const client: Client = {
-      name: f.name!.trim(),
+      name,
       company: f.company?.trim() || undefined,
       whatsapp: f.whatsapp || undefined,
       email: f.email?.trim() || undefined,
