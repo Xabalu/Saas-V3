@@ -713,3 +713,32 @@ body {
 .group:hover .chart-bar { filter: brightness(1.25); }
 .chart-col { transition: background-color var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-emphasized); transform-origin: bottom center; }
 .chart-col:hover { transform: scaleY(1.12); background-color: var(--gold-accent) !important; }
+
+/* ============ MODO CLIENTE (privacidade em apresentação) ============ */
+.privacy-mode [data-private] {
+  filter: blur(7px);
+  user-select: none;
+  pointer-events: none;
+  transition: filter var(--dur-base, 220ms) var(--ease-standard, ease);
+}
+.privacy-mode [data-private]:hover,
+.privacy-mode [data-private]:focus-within {
+  filter: blur(0);
+  pointer-events: auto;
+}
+.privacy-mode [data-private-hide] {
+  display: none !important;
+}
+.privacy-mode body::before,
+html.privacy-mode body::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 2px;
+  z-index: 999;
+  background: linear-gradient(90deg, transparent, var(--gold-accent), transparent);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .privacy-mode [data-private] { transition: none; }
+}
