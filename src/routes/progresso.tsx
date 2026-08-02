@@ -636,6 +636,7 @@ function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { clie
 
 function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: () => void }) {
   const { data: niches = [] } = useNiches();
+  const createClientMut = useCreateClient();
   const operator = useOperatorStore((s) => s.operator);
   const [f, setF] = useState<Partial<Client>>({ responsible: operator });
   const [revenueType, setRevenueType] = useState<RevenueType>("recurring");
