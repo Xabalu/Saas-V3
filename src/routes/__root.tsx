@@ -309,7 +309,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={qc}>
       <RouteProgress />
-      <div className="min-h-screen">
+      <div className="min-h-screen app-canvas">
         {/* desktop sidebar */}
         <div className="hidden md:block">
           <Sidebar collapsed={collapsed} onToggle={toggleCollapsed} />
@@ -317,19 +317,20 @@ function RootComponent() {
         {/* mobile drawer */}
         {mobileOpen && (
           <>
-            <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={() => setMobileOpen(false)} />
+            <div className="fixed inset-0 z-30 bg-[color:var(--modal-backdrop)] md:hidden" onClick={() => setMobileOpen(false)} />
             <div className="md:hidden">
               <Sidebar collapsed={false} onToggle={() => setMobileOpen(false)} />
             </div>
           </>
         )}
-        <div className={`transition-[padding] duration-300 ease-out ${collapsed ? "md:pl-[72px]" : "md:pl-[248px]"}`}>
+        <div className={`transition-[padding] duration-300 ease-out ${collapsed ? "md:pl-[76px]" : "md:pl-[256px]"}`}>
           <TopBar onToggleSidebar={() => setMobileOpen(true)} />
           <main key={pathname} className="route-transition">
             <Outlet />
           </main>
         </div>
       </div>
+
     </QueryClientProvider>
   );
 }
