@@ -21,8 +21,8 @@ export const Route = createFileRoute("/apresentar")({
 type MeetingKey = "RN1" | "RN2";
 
 const MEETINGS: Record<MeetingKey, { stage: string; label: string; sub: string }> = {
-  RN1: { stage: "diagnostico", label: "Reunião 1 — Diagnóstico", sub: "REU. DIAGNÓSTICO" },
-  RN2: { stage: "proposta", label: "Reunião 2 — Proposta", sub: "REU. PROPOSTA" },
+  RN1: { stage: "diagnostico", label: "Reunião — Diagnóstico", sub: "" },
+  RN2: { stage: "proposta", label: "Reunião — Proposta", sub: "" },
 };
 
 function StagePage() {
@@ -126,7 +126,7 @@ function StagePage() {
                       <span className="rounded-full bg-[color:var(--surface-raised)] px-2 py-0.5 text-[10px] text-[color:var(--slate-light)]">{count}</span>
                     </div>
                     <div className="mt-1 text-sm font-medium leading-tight">{MEETINGS[k].label}</div>
-                    <div className="text-[11px] text-[color:var(--slate-light)]">Kanban: {MEETINGS[k].sub}</div>
+                    <div className="text-[11px] text-[color:var(--slate-light)]">{MEETINGS[k].sub}</div>
                   </button>
                 );
               })}
@@ -164,7 +164,7 @@ function StagePage() {
               ))}
               {filtered.length === 0 && (
                 <li className="rounded-xl border border-dashed border-[color:var(--border-card)] p-6 text-center text-xs text-[color:var(--slate-light)]">
-                  Nenhum cliente em <strong>{MEETINGS[meeting].sub}</strong>. Mova o card no pipeline para essa coluna.
+                  Nenhum cliente disponível para esta etapa.
                 </li>
               )}
             </ul>
@@ -172,7 +172,7 @@ function StagePage() {
 
           <div className="space-y-5">
             <section className="glass-card p-5">
-              <StepTitle n={2} icon={MonitorPlay} label={`Template ${meeting}`} />
+              <StepTitle n={2} icon={MonitorPlay} label="TEMPLATES" />
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 {meetingTemplates.map((t) => (
                   <button
