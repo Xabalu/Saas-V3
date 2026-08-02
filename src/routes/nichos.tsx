@@ -115,13 +115,19 @@ function Chip({ color, children }: { color: "gold" | "success" | "info"; childre
   );
 }
 
-const MD_PLACEHOLDER = `# Instruções de Sistema (opcional)
-Diretrizes gerais para o consultor ao atender este nicho.
+const MD_PLACEHOLDER = `# SLIDE 1: DIRETRIZES
+Instruções do sistema: foco em ticket médio elevado; não abordar convênios.
 
-## Pergunta 1: Qual o faturamento médio mensal da clínica?
+---
+
+# SLIDE 2: PERGUNTAS DE ESTRUTURA
+
+## PERGUNTA 1 — Qual o faturamento médio mensal da clínica?
 Qual o ticket médio dos tratamentos mais vendidos?
 
-## Pergunta 2: Quantos contatos chegam por dia?
+---
+
+## PERGUNTA 2: Quantos contatos chegam por dia?
 Existe uma secretária dedicada para pré-atendimento?`;
 
 function reindex(qs: NicheQuestion[]): NicheQuestion[] {
@@ -268,8 +274,8 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
           {tab === "markdown" ? (
             <div className="animate-tab-in mt-4">
               <p className="mb-2 text-xs text-[color:var(--slate-light)]">
-                Use <code className="text-[color:var(--gold-accent)]">#</code> para instruções de sistema e <code className="text-[color:var(--gold-accent)]">##</code> para cada pergunta. O texto abaixo do
-                <code className="text-[color:var(--gold-accent)]"> ##</code> vira o corpo exibido no slide.
+                Separe blocos com <code className="text-[color:var(--gold-accent)]">---</code>, use <code className="text-[color:var(--gold-accent)]">## PERGUNTA n — Título</code> para cada pergunta e blocos com
+                “Instruções do sistema / regras de renderização / idioma / acessibilidade” viram diretrizes. Linhas <code className="text-[color:var(--gold-accent)]">#&nbsp;SLIDE</code> são ignoradas.
               </p>
               <textarea rows={14} className="input-field font-mono !text-xs leading-relaxed" placeholder={MD_PLACEHOLDER} value={md} onChange={(e) => setMd(e.target.value)} />
               <div className="mt-2 flex items-center justify-between">
