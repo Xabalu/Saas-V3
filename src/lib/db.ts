@@ -44,17 +44,25 @@ export interface Client {
 export interface NicheQuestion {
   id: string;
   title: string;
-  text: string;
-  active: boolean;
+  body: string;
+  enabled: boolean;
+  order: number;
+  questionNumber: number;
+  slideNumber?: number;
 }
 
 export interface Niche {
   id?: number;
   name: string;
+  slug: string;
   description?: string;
+  rawMarkdown?: string;
+  systemInstructions?: string;
   questions: NicheQuestion[];
   createdAt: number;
+  updatedAt?: number;
 }
+
 
 export interface Slide {
   id: string;
