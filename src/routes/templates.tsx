@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useLiveQuery } from "dexie-react-hooks";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, Check, MonitorPlay, Play, Pencil, Search, Eye } from "lucide-react";
+import { Plus, Trash2, Check, MonitorPlay, Play, Pencil, Search, Eye, FileUp, AlertCircle } from "lucide-react";
 import { db, type Template, type Niche } from "@/lib/db";
 
 export const Route = createFileRoute("/templates")({
@@ -91,8 +91,30 @@ function TemplatesPage() {
 
 function TemplateEditorModal({ template, niches: _n, onClose }: { template: Template; niches: Niche[]; onClose: () => void }) {
   const [t, setT] = useState<Template>(template);
+  const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
   const save = async () => { await db.templates.update(template.id!, t as any); onClose(); };
-  const addSlide = () => setT({ ...t, slides: [...t.slides, { id: crypto.randomUUID(), title: "Novo slide", body: "" }] });
+  const addSlide = () => setT((p) => ({ ...p, slides: [...p.slides, { id: crypto.randomUUID(), title: "Novo slide", body: "", index: p.slides.length + 1 }] }));
+
+  const onFile = async (file?: File | null) => {
+    if (!file) return;
+    setErr(null);
+    setBusy({ done: 0, total: 0 });
+    try {
+      const { parsePresentationFile } = await import("@/lib/parsers/pptx");
+      const slides = await parsePresentationFile(file, (done, total) => setBusy({ done, total }));
+      if (!slides.length) throw new Error("Nenhum slide encontrado no arquivo.");
+      setT((p) => ({ ...p, slides, questionInsertAfterSlide: Math.min(p.questionInsertAfterSlide, slides.length) }));
+    } catch (e: any) {
+      setErr(e?.message ?? "Não foi possível processar o arquivo.");
+    } finally {
+      setBusy(null);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
@@ -106,19 +128,54 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
       <div className="glass-card animate-scale-in max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[color:var(--border-card)] px-5 py-3">
           <h3 className="font-display font-semibold">Editar Template</h3>
-          <button className="btn-gold text-xs" onClick={save}><Check className="mr-1 inline size-4" /> Salvar</button>
+          <button className="btn-gold text-xs disabled:opacity-40" onClick={save} disabled={!!busy}><Check className="mr-1 inline size-4" /> Salvar</button>
         </div>
-        <div className="max-h-[calc(92vh-58px)] overflow-y-auto p-5">
-          <div className="grid gap-3 md:grid-cols-3">
+        <div className="max-h-[calc(100dvh-8rem)] overflow-y-auto p-5">
+          <div className="grid gap-3 md:grid-cols-4">
             <div className="md:col-span-2">
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">Nome</label>
               <input className="input-field" value={t.name} onChange={(e) => setT({ ...t, name: e.target.value })} />
             </div>
             <div>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">Tipo</label>
+              <select className="input-field" value={t.type} onChange={(e) => setT({ ...t, type: e.target.value as "RN1" | "RN2" })}>
+                <option value="RN1">RN1 — Diagnóstico</option>
+                <option value="RN2">RN2 — Proposta</option>
+              </select>
+            </div>
+            <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">Perguntas após slide #</label>
-              <input type="number" min={0} max={t.slides.length} className="input-field" value={t.questionInsertAfterSlide} onChange={(e) => setT({ ...t, questionInsertAfterSlide: Number(e.target.value) })} />
+              <input type="number" min={0} max={t.slides.length + 1} className="input-field" value={t.questionInsertAfterSlide} onChange={(e) => setT({ ...t, questionInsertAfterSlide: Number(e.target.value) })} />
+              <p className="mt-1 text-[10px] text-[color:var(--slate-light)]">0 = antes de tudo · {t.slides.length} = ao final</p>
             </div>
           </div>
+
+          <div className="mt-5 rounded-lg border border-dashed border-[color:var(--border-card)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-sm font-semibold"><FileUp className="size-4 text-[color:var(--gold-accent)]" /> Importar apresentação</p>
+                <p className="mt-0.5 text-xs text-[color:var(--slate-light)]">PDF ou PPTX convertidos em slides HD (1280px) direto no navegador — nada é enviado a servidores.</p>
+              </div>
+              <button className="btn-ghost text-xs disabled:opacity-40" disabled={!!busy} onClick={() => fileRef.current?.click()}>
+                {busy ? "Processando…" : "Escolher arquivo"}
+              </button>
+              <input ref={fileRef} type="file" accept=".pdf,.pptx,.ppt" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+            </div>
+            {busy && (
+              <div className="mt-3">
+                <div className="h-1.5 overflow-hidden rounded-full bg-[color:var(--surface-raised)]">
+                  <div className="h-full bg-[color:var(--gold-accent)] transition-all" style={{ width: `${busy.total ? (busy.done / busy.total) * 100 : 8}%` }} />
+                </div>
+                <p className="mt-1 text-[11px] text-[color:var(--slate-light)]">{busy.total ? `Renderizando slide ${busy.done} de ${busy.total}…` : "Lendo arquivo…"}</p>
+              </div>
+            )}
+            {err && (
+              <p className="mt-3 flex items-center gap-1.5 rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 p-2 text-xs text-[color:var(--danger)]">
+                <AlertCircle className="size-3.5 shrink-0" /> {err}
+              </p>
+            )}
+          </div>
+
           <div className="mt-5 mb-2 flex items-center justify-between">
             <h4 className="font-display text-sm font-semibold uppercase tracking-widest text-[color:var(--slate-light)]">Slides ({t.slides.length})</h4>
             <button className="btn-ghost inline-flex items-center gap-1.5 text-xs" onClick={addSlide}><Plus className="size-3.5" /> Slide</button>
@@ -127,13 +184,20 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
             {t.slides.map((s, i) => (
               <div key={s.id} className="rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-3">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--gold-accent)]">Slide {i + 1}</span>
-                  <button className="text-[color:var(--slate-light)] hover:text-[color:var(--danger)]" onClick={() => setT({ ...t, slides: t.slides.filter((x) => x.id !== s.id) })}><Trash2 className="size-4" /></button>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--gold-accent)]">Slide {i + 1}{i + 1 === t.questionInsertAfterSlide ? " · perguntas do nicho entram aqui" : ""}</span>
+                  <button className="text-[color:var(--slate-light)] hover:text-[color:var(--danger)]" onClick={() => setT({ ...t, slides: t.slides.filter((x) => x.id !== s.id) })} aria-label={`Excluir slide ${i + 1}`}><Trash2 className="size-4" /></button>
                 </div>
-                <input className="input-field mb-2" placeholder="Título" value={s.title} onChange={(e) => { const sl = [...t.slides]; sl[i] = { ...s, title: e.target.value }; setT({ ...t, slides: sl }); }} />
-                <textarea rows={3} className="input-field" placeholder="Conteúdo" value={s.body} onChange={(e) => { const sl = [...t.slides]; sl[i] = { ...s, body: e.target.value }; setT({ ...t, slides: sl }); }} />
+                {s.imageDataUrl ? (
+                  <img src={s.imageDataUrl} alt={`Pré-visualização do slide ${i + 1}`} loading="lazy" className="w-full rounded border border-[color:var(--border-card)]" />
+                ) : (
+                  <>
+                    <input className="input-field mb-2" placeholder="Título" value={s.title} onChange={(e) => { const sl = [...t.slides]; sl[i] = { ...s, title: e.target.value }; setT({ ...t, slides: sl }); }} />
+                    <textarea rows={3} className="input-field" placeholder="Conteúdo" value={s.body} onChange={(e) => { const sl = [...t.slides]; sl[i] = { ...s, body: e.target.value }; setT({ ...t, slides: sl }); }} />
+                  </>
+                )}
               </div>
             ))}
+            {t.slides.length === 0 && <p className="rounded-md border border-dashed border-[color:var(--border-card)] p-6 text-center text-sm text-[color:var(--slate-light)]">Nenhum slide — importe um PDF/PPTX ou crie manualmente.</p>}
           </div>
         </div>
       </div>

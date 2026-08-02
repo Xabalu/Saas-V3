@@ -31,12 +31,31 @@ function PresenterPage() {
   const niche = useLiveQuery(async () => (nicheId ? await db.niches.get(nicheId) : undefined), [nicheId]);
   const client = useLiveQuery(async () => (clientId ? await db.clients.get(clientId) : undefined), [clientId]);
 
-  const slides: Slide[] = useMemo(() => {
+  type Item = { type: "slide" | "question"; data: Slide; qIndex?: number; qTotal?: number };
+
+  const items: Item[] = useMemo(() => {
     if (!template) return [];
-    const inject: Slide[] = activeQuestions(niche?.questions ?? []).map((q) => ({ id: q.id, title: q.title, body: q.body }));
-    const cut = Math.min(Math.max(template.questionInsertAfterSlide, 0), template.slides.length);
-    return [...template.slides.slice(0, cut), ...inject, ...template.slides.slice(cut)];
+    const qs = activeQuestions(niche?.questions ?? []);
+    const questionItems: Item[] = qs.map((q, idx) => ({
+      type: "question",
+      data: { id: q.id, title: q.title, body: q.body },
+      qIndex: idx + 1,
+      qTotal: qs.length,
+    }));
+    const insertIndex = template.questionInsertAfterSlide ?? 0;
+    const out: Item[] = [];
+
+    if (insertIndex === 0) out.push(...questionItems);
+    template.slides.forEach((slide, idx) => {
+      out.push({ type: "slide", data: slide });
+      if (idx + 1 === insertIndex) out.push(...questionItems);
+    });
+    if (insertIndex > template.slides.length) out.push(...questionItems);
+
+    return out;
   }, [template, niche]);
+
+  const slides: Slide[] = useMemo(() => items.map((it) => it.data), [items]);
 
   const [i, setI] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -123,7 +142,8 @@ function PresenterPage() {
     );
   }
 
-  const current = slides[i];
+  const currentItem = items[i];
+  const current = currentItem?.data;
 
   return (
     <div ref={rootRef} className="relative min-h-screen bg-[color:var(--bg-app)]">
@@ -148,17 +168,34 @@ function PresenterPage() {
         <button onClick={goFullscreen} className="btn-ghost !p-2" aria-label="Tela cheia"><Maximize2 className="size-4" /></button>
       </div>
 
-      <div key={i} className="animate-tab-in mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center p-8 text-center">
-        {current ? (
-          <>
-            <div className="mb-6 text-[10px] font-bold uppercase tracking-[0.4em] text-[color:var(--gold-accent)]">Slide {i + 1} de {slides.length}</div>
-            <h1 className="font-display text-4xl leading-tight md:text-6xl">{current.title}</h1>
-            <p className="mt-8 max-w-3xl whitespace-pre-line text-lg text-[color:var(--slate-light)] md:text-xl">{current.body}</p>
-          </>
-        ) : (
-          <p className="text-[color:var(--slate-light)]">Sem slides.</p>
-        )}
-      </div>
+      {currentItem?.type === "slide" && current?.imageDataUrl ? (
+        <div key={i} className="animate-tab-in flex min-h-screen items-center justify-center bg-[#08080a] p-0">
+          <img src={current.imageDataUrl} alt={current.title || `Slide ${i + 1}`} className="max-h-screen w-full object-contain" />
+        </div>
+      ) : (
+        <div key={i} className="animate-tab-in mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center p-8 text-center">
+          {current ? (
+            currentItem?.type === "question" ? (
+              <div className="glass-card w-full max-w-4xl border-[color:var(--gold-accent)]/30 p-10 text-left shadow-2xl">
+                <span className="inline-flex items-center rounded-md border border-[color:var(--gold-accent)]/40 bg-[color:var(--gold-accent)]/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.3em] text-[color:var(--gold-accent)]">
+                  Pergunta {currentItem.qIndex} de {currentItem.qTotal}
+                </span>
+                <h1 className="mt-6 font-display text-3xl leading-tight text-[color:var(--gold-accent)] md:text-5xl">{current.title}</h1>
+                {current.body && <p className="mt-6 whitespace-pre-line text-lg leading-relaxed text-[color:var(--slate-light)] md:text-xl">{current.body}</p>}
+              </div>
+            ) : (
+              <>
+                <div className="mb-6 text-[10px] font-bold uppercase tracking-[0.4em] text-[color:var(--gold-accent)]">Slide {i + 1} de {slides.length}</div>
+                <h1 className="font-display text-4xl leading-tight md:text-6xl">{current.title}</h1>
+                <p className="mt-8 max-w-3xl whitespace-pre-line text-lg text-[color:var(--slate-light)] md:text-xl">{current.body}</p>
+              </>
+            )
+          ) : (
+            <p className="text-[color:var(--slate-light)]">Sem slides.</p>
+          )}
+        </div>
+      )}
+
 
       <button onClick={() => setI((v) => Math.max(v - 1, 0))} disabled={i === 0} className="absolute left-4 top-1/2 z-10 grid size-12 -translate-y-1/2 place-items-center rounded-full border border-[color:var(--border-glass)] bg-[color:var(--surface-raised)]/70 text-[color:var(--gold-accent)] backdrop-blur disabled:opacity-30" aria-label="Slide anterior">
         <ChevronLeft className="size-5" />
