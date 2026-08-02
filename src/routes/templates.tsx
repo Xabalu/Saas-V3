@@ -141,7 +141,15 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
       const { parsePresentationFile } = await import("@/lib/parsers/pptx");
       const slides = await parsePresentationFile(file, (done, total) => setBusy({ done, total }));
       if (!slides.length) throw new Error("Nenhum slide encontrado no arquivo.");
-      setT((p) => ({ ...p, slides, questionInsertAfterSlide: Math.min(p.questionInsertAfterSlide, slides.length) }));
+      const baseName = file.name.replace(/\.[^.]+$/, "").trim();
+      setT((p) => ({
+        ...p,
+        slides,
+        sourceFileName: file.name,
+        name: !p.name.trim() || /^Novo Template (RN1|RN2)$/.test(p.name.trim()) ? baseName || p.name : p.name,
+        questionInsertAfterSlide: Math.min(p.questionInsertAfterSlide, slides.length),
+      }));
+
     } catch (e: any) {
       setErr(e?.message ?? "Não foi possível processar o arquivo.");
     } finally {
