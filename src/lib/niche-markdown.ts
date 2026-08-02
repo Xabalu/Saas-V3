@@ -96,18 +96,19 @@ export function parseNicheMarkdown(md: string, previous: NicheQuestion[] = []): 
 }
 
 
-/** Gera o Markdown canônico a partir das perguntas (para manter os dois lados em sincronia). */
+/** Gera o Markdown canônico (formato NotebookLM) a partir das perguntas. */
 export function serializeNicheMarkdown(questions: NicheQuestion[], systemInstructions = ""): string {
   const parts: string[] = [];
-  if (systemInstructions.trim()) parts.push(`# Instruções de Sistema\n${systemInstructions.trim()}`);
+  if (systemInstructions.trim()) parts.push(`# SLIDE 1: DIRETRIZES\nInstruções do sistema: ${systemInstructions.trim()}`);
   questions
     .slice()
     .sort((a, b) => a.order - b.order)
     .forEach((q, i) => {
-      parts.push(`## Pergunta ${i + 1}: ${q.title}${q.body ? `\n${q.body}` : ""}`);
+      parts.push(`## PERGUNTA ${i + 1} — ${q.title}${q.body ? `\n${q.body}` : ""}`);
     });
-  return parts.join("\n\n") + (parts.length ? "\n" : "");
+  return parts.join("\n\n---\n\n") + (parts.length ? "\n" : "");
 }
+
 
 /** Perguntas ativas, na ordem correta — usado pelo apresentador. */
 export function activeQuestions(questions: NicheQuestion[] = []): NicheQuestion[] {
