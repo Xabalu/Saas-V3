@@ -3,6 +3,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, X, Clock, StickyNote, AlertTriangle } from "lucide-react";
 import { db, type Slide } from "@/lib/db";
+import { activeQuestions } from "@/lib/niche-markdown";
+
 import { usePrivacyStore } from "@/lib/stores/privacy-store";
 import { z } from "zod";
 
