@@ -1,10 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Printer, RotateCcw, Settings2, FileText, User2, Calendar, ShieldCheck, ClipboardList, Plus, Trash2, Star, X, Check, RefreshCw, ArrowUp, ArrowDown, Copy, Code2, Upload, Eraser } from "lucide-react";
 import { z } from "zod";
+import { DEFAULT_PLANOS_V3, type PlanoComercial, type PlanoVariant } from "@/lib/db";
+import {
+  useClients,
+  usePlanosComerciais,
+  useCreatePlanoComercial,
+  useUpdatePlanoComercial,
+  useDeletePlanoComercial,
+  useClearAndSeedPlanosComerciais,
+} from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
-import { createPortal } from "react-dom";
-import { useEffect } from "react";
 import { brl } from "@/lib/utils/currency";
 import { PlanSheet } from "@/components/plan-sheet";
 import { resolveDoc, buildDefaultDoc, type PlanDoc } from "@/lib/plan-doc";
@@ -278,7 +286,7 @@ function PropostasV3Page() {
         </div>
       </div>
 
-      {managing && <ManagePlansModal onClose={() => setManaging(false)} />}
+      {managing && <ManagePlanosModal onClose={() => setManaging(false)} />}
     </div>
   );
 }
