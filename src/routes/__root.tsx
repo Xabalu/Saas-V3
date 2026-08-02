@@ -315,12 +315,14 @@ function RouteProgress() {
   const isLoading = useRouterState({ select: (s) => s.isLoading || s.status === "pending" });
   const [visible, setVisible] = useState(false);
   useEffect(() => {
+    // Só exibe a barra quando a navegação realmente demora: evita o "piscar"
+    // que dá a sensação de recarregamento do sistema em transições instantâneas.
     if (isLoading) {
-      setVisible(true);
-      return;
+      const t = setTimeout(() => setVisible(true), 180);
+      return () => clearTimeout(t);
     }
-    const t = setTimeout(() => setVisible(false), 220);
-    return () => clearTimeout(t);
+    setVisible(false);
+    return;
   }, [isLoading]);
   if (!visible) return null;
   return (
