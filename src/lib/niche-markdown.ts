@@ -99,7 +99,8 @@ export function parseNicheMarkdown(md: string, previous: NicheQuestion[] = []): 
 /** Gera o Markdown canônico (formato NotebookLM) a partir das perguntas. */
 export function serializeNicheMarkdown(questions: NicheQuestion[], systemInstructions = ""): string {
   const parts: string[] = [];
-  if (systemInstructions.trim()) parts.push(`# SLIDE 1: DIRETRIZES\nInstruções do sistema: ${systemInstructions.trim()}`);
+  const si = systemInstructions.trim();
+  if (si) parts.push(`# SLIDE 1: DIRETRIZES\n${/^instru[çc][õo]es do sistema/i.test(si) ? si : `Instruções do sistema: ${si}`}`);
   questions
     .slice()
     .sort((a, b) => a.order - b.order)
