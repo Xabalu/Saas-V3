@@ -17,7 +17,7 @@ import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight } from "lucide-react";
 
-import { DEFAULT_COLUMNS, type Client, type StageKey, type RevenueType } from "@/lib/db";
+import { DEFAULT_COLUMNS, type Client, type StageKey, type RevenueType, type PipelineColumn } from "@/lib/db";
 import {
   useClients,
   useNiches,
@@ -26,6 +26,7 @@ import {
   useCreateClient,
   useUpdateClient,
   useDeleteClient,
+  useUpsertPipelineColumns,
 } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
 import { useOperatorStore } from "@/lib/stores/operator-store";
@@ -109,7 +110,7 @@ function ProgressoPage() {
     });
   };
 
-  const performMove = async (client: Client, toStage: StageKey, delta?: Record<string, unknown>) => {
+  const performMove = async (client: Client, toStage: StageKey, delta?: Record<string, string | number | boolean | null>) => {
     const patch: Partial<Client> = { stage: toStage, updatedAt: Date.now(), ...(delta ?? {}) };
     const newEntry = { at: Date.now(), operator, action: "move", from: client.stage, to: toStage, delta };
     await updateClientMut.mutateAsync({ id: String(client.id!), patch, newHistory: [newEntry] });
@@ -597,7 +598,7 @@ function Modal({ title, subtitle, onClose, children, footer, wide }: { title: st
   );
 }
 
-function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { client: Client; toStage: StageKey; niches: any[]; onCancel: () => void; onSubmit: (delta: Record<string, unknown>) => void }) {
+function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { client: Client; toStage: StageKey; niches: any[]; onCancel: () => void; onSubmit: (delta: Record<string, string | number | boolean | null>) => void }) {
   const reqs = REQUIREMENTS[toStage] ?? [];
   const [values, setValues] = useState<Record<string, any>>({});
   return (

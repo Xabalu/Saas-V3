@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { InValue } from "@libsql/client";
 import { turso } from "./turso";
 import {
   DEFAULT_COLUMNS,
@@ -215,7 +216,7 @@ export const updateClient = createServerFn({ method: "POST" })
     args.push(id);
 
     if (sets.length > 1) {
-      await turso.execute({ sql: `UPDATE clients SET ${sets.join(", ")} WHERE id = ?`, args });
+      await turso.execute({ sql: `UPDATE clients SET ${sets.join(", ")} WHERE id = ?`, args: args as InValue[] });
     }
 
     if (newHistory?.length) {
@@ -268,7 +269,7 @@ export const updateNiche = createServerFn({ method: "POST" })
     if (patch.questions !== undefined) { sets.push("questions = ?"); args.push(JSON.stringify(patch.questions)); }
     sets.push("updated_at = ?"); args.push(new Date().toISOString());
     args.push(id);
-    await turso.execute({ sql: `UPDATE niches SET ${sets.join(", ")} WHERE id = ?`, args });
+    await turso.execute({ sql: `UPDATE niches SET ${sets.join(", ")} WHERE id = ?`, args: args as InValue[] });
   });
 
 export const deleteNiche = createServerFn({ method: "POST" })
@@ -363,7 +364,7 @@ export const updateTemplate = createServerFn({ method: "POST" })
     if (patch.questionInsertAfterSlide !== undefined) { sets.push("question_insert_after_slide = ?"); args.push(patch.questionInsertAfterSlide); }
     sets.push("updated_at = ?"); args.push(new Date().toISOString());
     args.push(id);
-    await turso.execute({ sql: `UPDATE templates SET ${sets.join(", ")} WHERE id = ?`, args });
+    await turso.execute({ sql: `UPDATE templates SET ${sets.join(", ")} WHERE id = ?`, args: args as InValue[] });
 
     if (patch.slides !== undefined) {
       await turso.execute({ sql: "DELETE FROM template_slides WHERE template_id = ?", args: [id] });
@@ -438,7 +439,7 @@ export const updatePlanoComercial = createServerFn({ method: "POST" })
     if (patch.doc !== undefined) { sets.push("doc = ?"); args.push(patch.doc ? JSON.stringify(patch.doc) : null); }
     sets.push("updated_at = ?"); args.push(new Date().toISOString());
     args.push(id);
-    await turso.execute({ sql: `UPDATE planos_comerciais SET ${sets.join(", ")} WHERE id = ?`, args });
+    await turso.execute({ sql: `UPDATE planos_comerciais SET ${sets.join(", ")} WHERE id = ?`, args: args as InValue[] });
   });
 
 export const deletePlanoComercial = createServerFn({ method: "POST" })
