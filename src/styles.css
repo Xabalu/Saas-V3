@@ -703,10 +703,13 @@ body {
 
 /* ================= Transição de rota (entrada + saída) ================= */
 @keyframes mv3-route-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.995); filter: blur(3px); }
-  to   { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
 }
-.route-transition { animation: mv3-route-in var(--dur-slow) var(--ease-standard) both; }
+.route-transition {
+  animation: mv3-route-in var(--dur-fast) var(--ease-out) both;
+  will-change: opacity, transform;
+}
 
 /* Barras/colunas dos mini-gráficos reagem ao hover do card */
 .chart-bar { transition: background-color var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-emphasized), filter var(--dur-base) var(--ease-standard); }

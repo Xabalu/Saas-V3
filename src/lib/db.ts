@@ -234,6 +234,20 @@ class MethodDB extends Dexie {
     this.version(5).stores({
       planosComerciais: "++id, code, order, isDefault",
     });
+    // v6 — expurgo definitivo dos dados de demonstração semeados em versões anteriores.
+    this.version(6)
+      .stores({})
+      .upgrade(async (tx) => {
+        const DEMO_NICHE_SLUGS = ["odontologia", "estetica", "direito"];
+        const DEMO_TEMPLATES = ["Diagnóstico Padrão", "Proposta Comercial Padrão"];
+        const DEMO_PLANOS_ESCOPO = ["Bronze", "Prata", "Ouro"];
+        await tx.table("niches").filter((n: any) => DEMO_NICHE_SLUGS.includes(n?.slug)).delete();
+        await tx.table("templates").filter((t: any) => DEMO_TEMPLATES.includes(t?.name)).delete();
+        await tx
+          .table("planosEscopos")
+          .filter((p: any) => DEMO_PLANOS_ESCOPO.includes(p?.name))
+          .delete();
+      });
   }
 }
 
@@ -278,88 +292,8 @@ async function seed() {
   if (planosV3Count === 0) await db.planosComerciais.bulkAdd(DEFAULT_PLANOS_V3 as PlanoComercial[]);
 
 
-  const nicheCount = await db.niches.count();
-  if (nicheCount === 0) {
-    const now = Date.now();
-    const q = (title: string, body: string, i: number): NicheQuestion => ({
-      id: crypto.randomUUID(),
-      title,
-      body,
-      enabled: true,
-      order: i,
-      questionNumber: i + 1,
-    });
-    const mk = (name: string, slug: string, description: string, pairs: [string, string][]): Niche => {
-      const questions = pairs.map(([t, b], i) => q(t, b, i));
-      return {
-        name,
-        slug,
-        description,
-        createdAt: now,
-        updatedAt: now,
-        systemInstructions: "",
-        rawMarkdown: questions.map((x, i) => `## Pergunta ${i + 1}: ${x.title}\n${x.body}`).join("\n\n") + "\n",
-        questions,
-      };
-    };
-    await db.niches.bulkAdd([
-      mk("Odontologia", "odontologia", "Clínicas odontológicas e consultórios", [
-        ["Especialidades", "Quais especialidades sua clínica oferece hoje?"],
-        ["Ticket médio", "Qual o ticket médio por paciente?"],
-        ["Origem de pacientes", "De onde vêm hoje os seus pacientes?"],
-      ]),
-      mk("Estética", "estetica", "Clínicas de estética e beleza", [
-        ["Serviços top", "Quais os 3 serviços mais vendidos?"],
-        ["Recompra", "Qual a taxa de recompra dos clientes?"],
-      ]),
-      mk("Direito", "direito", "Escritórios de advocacia", [
-        ["Áreas de atuação", "Quais são as áreas do escritório?"],
-        ["Honorários", "Como são estruturados os honorários?"],
-      ]),
-    ]);
-  }
-
-
-  const tplCount = await db.templates.count();
-  if (tplCount === 0) {
-    const now = Date.now();
-    await db.templates.bulkAdd([
-      {
-        type: "RN1",
-        name: "Diagnóstico Padrão",
-        questionInsertAfterSlide: 2,
-        createdAt: now,
-        slides: [
-          { id: crypto.randomUUID(), title: "Bem-vindo", body: "Reunião de Diagnóstico Estratégico" },
-          { id: crypto.randomUUID(), title: "Sobre nós", body: "Somos especialistas em crescimento comercial." },
-          { id: crypto.randomUUID(), title: "Objetivo", body: "Entender o cenário atual do seu negócio." },
-          { id: crypto.randomUUID(), title: "Próximos passos", body: "Análise dos dados e proposta comercial." },
-        ],
-      },
-      {
-        type: "RN2",
-        name: "Proposta Comercial Padrão",
-        questionInsertAfterSlide: 1,
-        createdAt: now,
-        slides: [
-          { id: crypto.randomUUID(), title: "Proposta Comercial", body: "Solução personalizada para o seu negócio" },
-          { id: crypto.randomUUID(), title: "Diagnóstico", body: "Consolidação do que foi levantado." },
-          { id: crypto.randomUUID(), title: "Entregáveis", body: "Escopo detalhado da solução." },
-          { id: crypto.randomUUID(), title: "Investimento", body: "Planos Bronze, Prata e Ouro." },
-          { id: crypto.randomUUID(), title: "Fechamento", body: "Vamos começar?" },
-        ],
-      },
-    ]);
-  }
-
-  const planosCount = await db.planosEscopos.count();
-  if (planosCount === 0) {
-    await db.planosEscopos.bulkAdd([
-      { name: "Bronze", description: "Essencial para começar", price: 1997, isDefault: true },
-      { name: "Prata", description: "Solução intermediária", price: 3997, isDefault: false },
-      { name: "Ouro", description: "Solução completa premium", price: 6997, isDefault: false },
-    ]);
-  }
+  // Sem dados de demonstração: nichos, templates e planos de escopo começam vazios
+  // e são preenchidos apenas com dados reais do operador / banco.
 }
 
 let seedPromise: Promise<void> | null = null;
