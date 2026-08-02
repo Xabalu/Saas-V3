@@ -15,8 +15,10 @@ import { Route as NichosRouteImport } from './routes/nichos'
 import { Route as EscoposRouteImport } from './routes/escopos'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ClientesRouteImport } from './routes/clientes'
+import { Route as ApresentarRouteImport } from './routes/apresentar'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as TemplatesIdApresentarRouteImport } from './routes/templates.$id.apresentar'
+import { Route as ApresentacaoNotasRouteImport } from './routes/apresentacao.notas'
+import { Route as ApresentacaoIdRouteImport } from './routes/apresentacao.$id'
 
 const TemplatesRoute = TemplatesRouteImport.update({
   id: '/templates',
@@ -48,89 +50,114 @@ const ClientesRoute = ClientesRouteImport.update({
   path: '/clientes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApresentarRoute = ApresentarRouteImport.update({
+  id: '/apresentar',
+  path: '/apresentar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TemplatesIdApresentarRoute = TemplatesIdApresentarRouteImport.update({
-  id: '/$id/apresentar',
-  path: '/$id/apresentar',
-  getParentRoute: () => TemplatesRoute,
+const ApresentacaoNotasRoute = ApresentacaoNotasRouteImport.update({
+  id: '/apresentacao/notas',
+  path: '/apresentacao/notas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApresentacaoIdRoute = ApresentacaoIdRouteImport.update({
+  id: '/apresentacao/$id',
+  path: '/apresentacao/$id',
+  getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/apresentar': typeof ApresentarRoute
   '/clientes': typeof ClientesRoute
   '/dashboard': typeof DashboardRoute
   '/escopos': typeof EscoposRoute
   '/nichos': typeof NichosRoute
   '/progresso': typeof ProgressoRoute
-  '/templates': typeof TemplatesRouteWithChildren
-  '/templates/$id/apresentar': typeof TemplatesIdApresentarRoute
+  '/templates': typeof TemplatesRoute
+  '/apresentacao/$id': typeof ApresentacaoIdRoute
+  '/apresentacao/notas': typeof ApresentacaoNotasRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/apresentar': typeof ApresentarRoute
   '/clientes': typeof ClientesRoute
   '/dashboard': typeof DashboardRoute
   '/escopos': typeof EscoposRoute
   '/nichos': typeof NichosRoute
   '/progresso': typeof ProgressoRoute
-  '/templates': typeof TemplatesRouteWithChildren
-  '/templates/$id/apresentar': typeof TemplatesIdApresentarRoute
+  '/templates': typeof TemplatesRoute
+  '/apresentacao/$id': typeof ApresentacaoIdRoute
+  '/apresentacao/notas': typeof ApresentacaoNotasRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/apresentar': typeof ApresentarRoute
   '/clientes': typeof ClientesRoute
   '/dashboard': typeof DashboardRoute
   '/escopos': typeof EscoposRoute
   '/nichos': typeof NichosRoute
   '/progresso': typeof ProgressoRoute
-  '/templates': typeof TemplatesRouteWithChildren
-  '/templates/$id/apresentar': typeof TemplatesIdApresentarRoute
+  '/templates': typeof TemplatesRoute
+  '/apresentacao/$id': typeof ApresentacaoIdRoute
+  '/apresentacao/notas': typeof ApresentacaoNotasRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/apresentar'
     | '/clientes'
     | '/dashboard'
     | '/escopos'
     | '/nichos'
     | '/progresso'
     | '/templates'
-    | '/templates/$id/apresentar'
+    | '/apresentacao/$id'
+    | '/apresentacao/notas'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/apresentar'
     | '/clientes'
     | '/dashboard'
     | '/escopos'
     | '/nichos'
     | '/progresso'
     | '/templates'
-    | '/templates/$id/apresentar'
+    | '/apresentacao/$id'
+    | '/apresentacao/notas'
   id:
     | '__root__'
     | '/'
+    | '/apresentar'
     | '/clientes'
     | '/dashboard'
     | '/escopos'
     | '/nichos'
     | '/progresso'
     | '/templates'
-    | '/templates/$id/apresentar'
+    | '/apresentacao/$id'
+    | '/apresentacao/notas'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApresentarRoute: typeof ApresentarRoute
   ClientesRoute: typeof ClientesRoute
   DashboardRoute: typeof DashboardRoute
   EscoposRoute: typeof EscoposRoute
   NichosRoute: typeof NichosRoute
   ProgressoRoute: typeof ProgressoRoute
-  TemplatesRoute: typeof TemplatesRouteWithChildren
+  TemplatesRoute: typeof TemplatesRoute
+  ApresentacaoIdRoute: typeof ApresentacaoIdRoute
+  ApresentacaoNotasRoute: typeof ApresentacaoNotasRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -177,6 +204,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClientesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/apresentar': {
+      id: '/apresentar'
+      path: '/apresentar'
+      fullPath: '/apresentar'
+      preLoaderRoute: typeof ApresentarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -184,47 +218,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/templates/$id/apresentar': {
-      id: '/templates/$id/apresentar'
-      path: '/$id/apresentar'
-      fullPath: '/templates/$id/apresentar'
-      preLoaderRoute: typeof TemplatesIdApresentarRouteImport
-      parentRoute: typeof TemplatesRoute
+    '/apresentacao/notas': {
+      id: '/apresentacao/notas'
+      path: '/apresentacao/notas'
+      fullPath: '/apresentacao/notas'
+      preLoaderRoute: typeof ApresentacaoNotasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/apresentacao/$id': {
+      id: '/apresentacao/$id'
+      path: '/apresentacao/$id'
+      fullPath: '/apresentacao/$id'
+      preLoaderRoute: typeof ApresentacaoIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
 
-interface TemplatesRouteChildren {
-  TemplatesIdApresentarRoute: typeof TemplatesIdApresentarRoute
-}
-
-const TemplatesRouteChildren: TemplatesRouteChildren = {
-  TemplatesIdApresentarRoute: TemplatesIdApresentarRoute,
-}
-
-const TemplatesRouteWithChildren = TemplatesRoute._addFileChildren(
-  TemplatesRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApresentarRoute: ApresentarRoute,
   ClientesRoute: ClientesRoute,
   DashboardRoute: DashboardRoute,
   EscoposRoute: EscoposRoute,
   NichosRoute: NichosRoute,
   ProgressoRoute: ProgressoRoute,
-  TemplatesRoute: TemplatesRouteWithChildren,
+  TemplatesRoute: TemplatesRoute,
+  ApresentacaoIdRoute: ApresentacaoIdRoute,
+  ApresentacaoNotasRoute: ApresentacaoNotasRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

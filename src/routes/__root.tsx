@@ -19,15 +19,18 @@ import {
   Moon,
   User,
   Sparkles,
-  PanelLeftClose,
   PanelLeftOpen,
   ChevronRight,
+  Presentation,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { useThemeStore } from "../lib/stores/theme-store";
 import { useOperatorStore } from "../lib/stores/operator-store";
+import { usePrivacyStore } from "../lib/stores/privacy-store";
 import { ensureSeed } from "../lib/db";
 
 const NO_FOUC = `(function(){try{var t=localStorage.getItem('mv3-theme')||'dark';if(t==='light')document.documentElement.classList.add('light-theme');var c=localStorage.getItem('mv3-sidebar');if(c==='1')document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})();`;
@@ -102,7 +105,10 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 const NAV_TOP = [{ to: "/dashboard", label: "Visão Geral", icon: Home }] as const;
-const NAV_EXTERNO = [{ to: "/progresso", label: "Clientes V3", icon: KanbanSquare, badge: "Pipeline" }] as const;
+const NAV_EXTERNO = [
+  { to: "/progresso", label: "Clientes V3", icon: KanbanSquare, badge: "Pipeline" },
+  { to: "/apresentar", label: "Modo Palco", icon: Presentation, badge: "Ao vivo" },
+] as const;
 const NAV_INTERNO = [
   { to: "/escopos", label: "Propostas V3", icon: FileText },
   { to: "/nichos", label: "Nichos V3", icon: BookOpen },
@@ -216,6 +222,8 @@ function SidebarGroup({ items, collapsed }: { items: readonly { to: string; labe
 
 function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const { theme, toggle } = useThemeStore();
+  const privacy = usePrivacyStore((s) => s.privacy);
+  const togglePrivacy = usePrivacyStore((s) => s.toggle);
   const operator = useOperatorStore((s) => s.operator);
   const operators = useOperatorStore((s) => s.operators);
   const setOperator = useOperatorStore((s) => s.setOperator);
@@ -252,6 +260,19 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
           <span className="text-xs font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Mesa V3</span>
         </div>
         <button
+          onClick={togglePrivacy}
+          aria-pressed={privacy}
+          className={`tap tip tip-below grid size-9 place-items-center rounded-md border transition-colors ${
+            privacy
+              ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/15 text-[color:var(--gold-accent)]"
+              : "border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
+          }`}
+          aria-label={privacy ? "Desativar Modo Cliente" : "Ativar Modo Cliente"}
+          data-tip={privacy ? "Modo Cliente ativo (Ctrl+Shift+P)" : "Modo Cliente (Ctrl+Shift+P)"}
+        >
+          {privacy ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+        </button>
+        <button
           onClick={toggle}
           className="tap tip tip-below grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
           aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
@@ -259,6 +280,7 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         >
           <span className="icon-spin-hover inline-block">{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</span>
         </button>
+
       </div>
 
     </header>
@@ -289,8 +311,29 @@ function RouteProgress() {
 function RootComponent() {
   const { init } = useThemeStore();
   const initOp = useOperatorStore((s) => s.init);
+  const initPrivacy = usePrivacyStore((s) => s.init);
+  const privacy = usePrivacyStore((s) => s.privacy);
+  const togglePrivacy = usePrivacyStore((s) => s.toggle);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isPresenter = pathname.includes("/apresentar");
+  // Rotas de palco: sem sidebar, sem breadcrumb, sem nada do CRM.
+  const isStage = pathname.startsWith("/apresentacao");
+
+  useEffect(() => {
+    initPrivacy();
+  }, [initPrivacy]);
+
+  // Atalho global do Modo Cliente
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && (e.key === "P" || e.key === "p")) {
+        e.preventDefault();
+        togglePrivacy();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [togglePrivacy]);
+
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -323,7 +366,7 @@ function RootComponent() {
     });
   };
 
-  if (isPresenter) {
+  if (isStage) {
     return (
       <QueryClientProvider client={qc}>
         <RouteProgress />
@@ -331,6 +374,7 @@ function RootComponent() {
       </QueryClientProvider>
     );
   }
+
 
   return (
     <QueryClientProvider client={qc}>
@@ -352,7 +396,7 @@ function RootComponent() {
         )}
         <div className={`transition-[padding] duration-300 ease-out ${collapsed ? "md:pl-[76px]" : "md:pl-[256px]"}`}>
           <TopBar onToggleSidebar={() => setMobileOpen(true)} />
-          <main id="conteudo" tabIndex={-1} key={pathname} className="route-transition outline-none">
+          <main id="conteudo" tabIndex={-1} key={`${pathname}${privacy ? "#p" : ""}`} className="route-transition outline-none">
             <Outlet />
           </main>
         </div>

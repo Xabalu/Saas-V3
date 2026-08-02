@@ -63,7 +63,7 @@ function TemplatesPage() {
                 <MonitorPlay className="size-5" />
               </div>
               <div className="flex gap-1 opacity-0 transition group-hover:opacity-100">
-                <Link to="/templates/$id/apresentar" params={{ id: String(t.id) }} className="grid size-8 place-items-center rounded-md border border-[color:var(--info)]/40 bg-[color:var(--info)]/10 text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20" aria-label="Preview"><Eye className="size-3.5" /></Link>
+                <Link to="/apresentacao/$id" params={{ id: String(t.id) }} className="grid size-8 place-items-center rounded-md border border-[color:var(--info)]/40 bg-[color:var(--info)]/10 text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20" aria-label="Preview"><Eye className="size-3.5" /></Link>
                 <button onClick={() => setEditing(t)} className="grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--text-main)] transition hover:bg-[color:var(--navy-deep)]" aria-label="Editar"><Pencil className="size-3.5" /></button>
                 <button onClick={async () => { if (confirm("Excluir template?")) await db.templates.delete(t.id!); }} className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20" aria-label="Excluir"><Trash2 className="size-3.5" /></button>
               </div>
@@ -73,7 +73,7 @@ function TemplatesPage() {
             <p className="mt-1 text-xs text-[color:var(--slate-light)]">Nicho Vinculado: <span className="font-semibold text-[color:var(--text-main)]">Geral</span></p>
             <div className="mt-4 flex items-center justify-between border-t border-[color:var(--border-card)] pt-3">
               <span className="text-xs text-[color:var(--gold-accent)]">📚 {t.slides.length} Slides</span>
-              <Link to="/templates/$id/apresentar" params={{ id: String(t.id) }} className="inline-flex items-center gap-1.5 rounded-md border border-[color:var(--info)]/50 bg-[color:var(--info)]/10 px-3 py-1.5 text-xs font-semibold text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20">
+              <Link to="/apresentacao/$id" params={{ id: String(t.id) }} className="inline-flex items-center gap-1.5 rounded-md border border-[color:var(--info)]/50 bg-[color:var(--info)]/10 px-3 py-1.5 text-xs font-semibold text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20">
                 <Play className="size-3" /> Testar Apresentador
               </Link>
             </div>

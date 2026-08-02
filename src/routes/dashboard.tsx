@@ -189,7 +189,7 @@ function DashboardPage() {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm">
-                      <span className={i === 0 ? "" : "text-[color:var(--text-main)]/80"}>{c.name}</span>
+                      <span data-private className={i === 0 ? "" : "text-[color:var(--text-main)]/80"}>{c.name}</span>
                       {c.stage === "cliente" ? " — contrato ativo" : " — em negociação"}
                       {nicheName(c.nicheId) && <span className="text-[color:var(--gold-accent)]"> · {nicheName(c.nicheId)}</span>}
                     </div>
