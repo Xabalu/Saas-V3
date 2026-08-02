@@ -130,7 +130,19 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
   const [err, setErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const save = async () => { await db.templates.update(template.id!, t as any); onClose(); };
+  const save = async () => {
+    await db.transaction("rw", db.templates, async () => {
+      if (t.isDefault) {
+        const sameType = await db.templates.where("type").equals(t.type).toArray();
+        await Promise.all(
+          sameType.filter((x) => x.isDefault && x.id !== template.id).map((x) => db.templates.update(x.id!, { isDefault: false }))
+        );
+      }
+      await db.templates.update(template.id!, t as any);
+    });
+    onClose();
+  };
+
   const addSlide = () => setT((p) => ({ ...p, slides: [...p.slides, { id: crypto.randomUUID(), title: "Novo slide", body: "", index: p.slides.length + 1 }] }));
 
   const onFile = async (file?: File | null) => {
