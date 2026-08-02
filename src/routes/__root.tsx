@@ -121,9 +121,11 @@ const ROUTE_TITLES: Record<string, string> = {
 function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   return (
     <aside
+      aria-label="Navegação principal"
       className={`fixed inset-y-0 left-0 z-30 flex flex-col border-r border-[color:var(--border-card)] bg-[color:var(--bg-app)] transition-[width] duration-300 ${collapsed ? "w-[76px]" : "w-[256px]"}`}
       style={{ transitionTimingFunction: "var(--ease-emphasized)" }}
     >
+
       <div className="flex items-center gap-3 px-4 py-5">
         <div className="mv3-logo grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[color:var(--gold-accent)] to-[color:var(--gold-accent-hover)] font-display text-[#0d0d0f]">
           <span className="relative z-[1] text-[13px]">V3</span>
@@ -159,14 +161,17 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
       <div className="border-t border-[color:var(--border-card)] p-2">
         <button
           onClick={onToggle}
-          className="press flex w-full items-center justify-center rounded-xl p-2 text-[color:var(--slate-light)] transition-colors duration-200 hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
+          className="tap tip flex w-full items-center justify-center rounded-xl p-2 text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
           aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
+          aria-expanded={!collapsed}
+          data-tip={collapsed ? "Expandir menu" : "Recolher menu"}
         >
           <span className="inline-block transition-transform duration-300" style={{ transform: collapsed ? "rotate(0deg)" : "rotate(180deg)" }}>
             <PanelLeftOpen className="size-4" />
           </span>
         </button>
       </div>
+
     </aside>
   );
 }
@@ -178,15 +183,17 @@ function SidebarSection({ label, collapsed }: { label: string; collapsed: boolea
 
 function SidebarGroup({ items, collapsed }: { items: readonly { to: string; label: string; icon: any; badge?: string }[]; collapsed: boolean }) {
   return (
-    <div className="space-y-1">
+    <ul className="space-y-1" role="list">
       {items.map(({ to, label, icon: Icon, badge }) => (
+        <li key={to}>
         <Link
-          key={to}
           to={to}
-          title={collapsed ? label : undefined}
-          className={`mv3-nav-item group flex items-center gap-3 rounded-xl text-sm font-medium text-[color:var(--slate-light)] ${collapsed ? "justify-center px-2 py-3" : "px-3 py-2.5"}`}
-          activeProps={{ className: "active" }}
+          aria-label={collapsed ? label : undefined}
+          data-tip={collapsed ? label : undefined}
+          className={`mv3-nav-item group flex items-center gap-3 rounded-xl text-sm font-medium text-[color:var(--slate-light)] ${collapsed ? "justify-center px-2 py-3 tip" : "px-3 py-2.5"}`}
+          activeProps={{ className: "active", "aria-current": "page" }}
         >
+
           <Icon className="mv3-nav-icon size-[18px] shrink-0" />
           {!collapsed && (
             <>
@@ -199,8 +206,10 @@ function SidebarGroup({ items, collapsed }: { items: readonly { to: string; labe
             </>
           )}
         </Link>
+        </li>
       ))}
-    </div>
+    </ul>
+
   );
 }
 
@@ -216,36 +225,42 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
 
   return (
     <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[color:var(--border-card)] bg-[color:var(--bg-app)]/70 px-4 py-3 backdrop-blur-xl md:px-6">
-      <button onClick={onToggleSidebar} className="grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)] md:hidden" aria-label="Menu">
+      <button onClick={onToggleSidebar} className="tap grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)] md:hidden" aria-label="Abrir menu">
         <PanelLeftOpen className="size-4" />
       </button>
 
-      <nav className="flex min-w-0 items-center gap-2 text-sm">
-        <Link to="/dashboard" className="text-[color:var(--slate-light)] transition hover:text-[color:var(--text-main)]">Dashboard</Link>
+      <nav className="flex min-w-0 items-center gap-2 text-sm" aria-label="Trilha de navegação">
+        <Link to="/dashboard" className="link-underline text-[color:var(--slate-light)] transition-colors duration-200 hover:text-[color:var(--text-main)]">Dashboard</Link>
         {!isDashboard && title && (
           <>
-            <ChevronRight className="size-3.5 text-[color:var(--slate-light)]" />
-            <span className="truncate font-semibold text-[color:var(--gold-accent)]">{title}</span>
+            <ChevronRight className="size-3.5 text-[color:var(--slate-light)]" aria-hidden="true" />
+            <span aria-current="page" className="truncate font-semibold text-[color:var(--gold-accent)]">{title}</span>
           </>
         )}
       </nav>
 
       <div className="ml-auto flex items-center gap-2">
-        <div className="hidden items-center gap-2 rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] px-3 py-1.5 sm:flex">
-          <User className="size-3.5 text-[color:var(--slate-light)]" />
-          <span className="text-xs text-[color:var(--slate-light)]">Operador:</span>
-          <select value={operator} onChange={(e) => setOperator(e.target.value)} className="bg-transparent text-xs font-semibold text-[color:var(--text-main)] outline-none" aria-label="Operador">
+        <div className="hidden items-center gap-2 rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] px-3 py-1.5 transition-colors duration-200 hover:border-[color:var(--border-glass)] sm:flex">
+          <User className="size-3.5 text-[color:var(--slate-light)]" aria-hidden="true" />
+          <label htmlFor="mv3-operador" className="text-xs text-[color:var(--slate-light)]">Operador:</label>
+          <select id="mv3-operador" value={operator} onChange={(e) => setOperator(e.target.value)} className="cursor-pointer bg-transparent text-xs font-semibold text-[color:var(--text-main)]">
             {operators.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
         </div>
         <div className="hidden items-center gap-1.5 rounded-md border border-[color:var(--border-glass)] bg-gradient-to-br from-[color:var(--gold-accent)]/10 to-transparent px-3 py-1.5 md:flex">
-          <Sparkles className="size-3.5 text-[color:var(--gold-accent)]" />
+          <Sparkles className="size-3.5 text-[color:var(--gold-accent)]" aria-hidden="true" />
           <span className="text-xs font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Mesa V3</span>
         </div>
-        <button onClick={toggle} className="grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]" aria-label="Alternar tema" title="Alternar tema">
-          {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+        <button
+          onClick={toggle}
+          className="tap tip tip-below grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
+          aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
+          data-tip={theme === "dark" ? "Tema claro" : "Tema escuro"}
+        >
+          <span className="icon-spin-hover inline-block">{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</span>
         </button>
       </div>
+
     </header>
   );
 }
@@ -289,6 +304,17 @@ function RootComponent() {
     } catch {}
   }, [init, initOp]);
 
+  // Fecha o drawer mobile com Esc (navegação por teclado completa)
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMobileOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
+
+  // Fecha o drawer ao trocar de rota
+  useEffect(() => { setMobileOpen(false); }, [pathname]);
+
   const toggleCollapsed = () => {
     setCollapsed((v) => {
       const next = !v;
@@ -309,6 +335,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={qc}>
       <RouteProgress />
+      <a href="#conteudo" className="skip-link">Pular para o conteúdo</a>
       <div className="min-h-screen app-canvas">
         {/* desktop sidebar */}
         <div className="hidden md:block">
@@ -317,7 +344,7 @@ function RootComponent() {
         {/* mobile drawer */}
         {mobileOpen && (
           <>
-            <div className="fixed inset-0 z-30 bg-[color:var(--modal-backdrop)] md:hidden" onClick={() => setMobileOpen(false)} />
+            <div className="fixed inset-0 z-30 bg-[color:var(--modal-backdrop)] animate-fade-in-soft md:hidden" onClick={() => setMobileOpen(false)} />
             <div className="md:hidden">
               <Sidebar collapsed={false} onToggle={() => setMobileOpen(false)} />
             </div>
@@ -325,11 +352,12 @@ function RootComponent() {
         )}
         <div className={`transition-[padding] duration-300 ease-out ${collapsed ? "md:pl-[76px]" : "md:pl-[256px]"}`}>
           <TopBar onToggleSidebar={() => setMobileOpen(true)} />
-          <main key={pathname} className="route-transition">
+          <main id="conteudo" tabIndex={-1} key={pathname} className="route-transition outline-none">
             <Outlet />
           </main>
         </div>
       </div>
+
 
     </QueryClientProvider>
   );

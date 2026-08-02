@@ -55,9 +55,14 @@ function useCountUp(value: number, duration = 900) {
 }
 
 function DashboardPage() {
-  const clients = useLiveQuery(() => db.clients.toArray(), []) ?? [];
-  const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
-  const templates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
+  const clientsRaw = useLiveQuery(() => db.clients.toArray(), []);
+  const nichesRaw = useLiveQuery(() => db.niches.toArray(), []);
+  const templatesRaw = useLiveQuery(() => db.templates.toArray(), []);
+  const loading = clientsRaw === undefined || nichesRaw === undefined || templatesRaw === undefined;
+
+  const clients = clientsRaw ?? [];
+  const niches = nichesRaw ?? [];
+  const templates = templatesRaw ?? [];
 
   const leadsAtivos = clients.filter(
     (c) => c.stage !== "cliente" && c.stage !== "proposta_excluida" && c.stage !== "proposta_recusada"
@@ -71,6 +76,7 @@ function DashboardPage() {
 
   const recent = [...clients].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
   const nicheName = (id?: number) => niches.find((n) => n.id === id)?.name;
+
 
   return (
     <div className="mx-auto max-w-[1500px] p-4 md:p-8">
@@ -86,26 +92,48 @@ function DashboardPage() {
         <div className="flex items-center gap-3">
           <Link
             to="/escopos"
-            className="rounded-xl border border-[color:var(--gold-accent)] px-5 py-2.5 text-sm font-semibold text-[color:var(--gold-accent)] transition-all duration-200 hover:bg-[color:var(--gold-accent)] hover:text-[color:var(--bg-app)]"
+            className="tap tip rounded-xl border border-[color:var(--gold-accent)] px-5 py-2.5 text-sm font-semibold text-[color:var(--gold-accent)] hover:bg-[color:var(--gold-accent)] hover:text-[color:var(--bg-app)]"
+            data-tip="Gerar um documento A4 de escopo"
           >
             Emitir Escopo
           </Link>
-          <Link to="/progresso" className="btn-gold press inline-flex items-center gap-2 !rounded-xl">
+          <Link
+            to="/progresso"
+            className="btn-gold tap tip inline-flex items-center gap-2 !rounded-xl"
+            data-tip="Adicionar um lead ao pipeline"
+          >
             <Plus className="size-4" /> Novo Cadastro
           </Link>
-          <div className="hidden size-11 place-items-center rounded-full border border-[color:var(--border-card)] bg-[color:var(--surface-raised)] text-[color:var(--slate-light)] sm:grid">
+          <button
+            type="button"
+            className="tap tip hidden size-11 place-items-center rounded-full border border-[color:var(--border-card)] bg-[color:var(--surface-raised)] text-[color:var(--slate-light)] hover:border-[color:var(--border-glass)] hover:text-[color:var(--gold-accent)] sm:grid"
+            data-tip="Sem notificações no momento"
+            aria-label="Notificações"
+          >
             <Bell className="size-[18px]" />
-          </div>
+          </button>
         </div>
       </header>
 
       {/* ===== KPIs ===== */}
       <div className="stagger-children mb-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Faturamento Mensal" value={faturamentoMensal} format="brl" note="Receita recorrente real" tone="gold" />
-        <Kpi label="Leads em Negociação" value={leadsAtivos} note="Cadastros no funil ativo" tone="neutral" />
-        <Kpi label="Taxa de Conversão" value={conversao} format="pct" note="Leads que viraram cliente" tone="success" />
-        <Kpi label="Pipeline Estimado" value={pipelineEstimado} format="brl" note="Oportunidades em aberto" tone="gold" />
+        {loading ? (
+          <>
+            <KpiSkeleton />
+            <KpiSkeleton />
+            <KpiSkeleton />
+            <KpiSkeleton />
+          </>
+        ) : (
+          <>
+            <Kpi label="Faturamento Mensal" value={faturamentoMensal} format="brl" note="Receita recorrente real" tone="gold" tip={`${ativos.length} contrato(s) ativo(s) somados`} />
+            <Kpi label="Leads em Negociação" value={leadsAtivos} note="Cadastros no funil ativo" tone="neutral" tip="Exclui clientes fechados, recusados e excluídos" />
+            <Kpi label="Taxa de Conversão" value={conversao} format="pct" note="Leads que viraram cliente" tone="success" tip={`${ativos.length} de ${clients.length} registros`} />
+            <Kpi label="Pipeline Estimado" value={pipelineEstimado} format="brl" note="Oportunidades em aberto" tone="gold" tip="Soma dos valores de proposta em negociação" />
+          </>
+        )}
       </div>
+
 
       {/* ===== Grade principal ===== */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -117,43 +145,64 @@ function DashboardPage() {
           </div>
 
           <div className="flex-1 space-y-6 px-6 py-6">
-            {recent.length === 0 && (
-              <div className="py-6 text-center">
-                <div className="font-display text-sm uppercase text-[color:var(--slate-light)]">Nenhum movimento ainda</div>
-                <p className="mx-auto mt-2 max-w-[26ch] text-xs text-[color:var(--slate-light)]">
+            {loading &&
+              [0, 1, 2, 3].map((i) => (
+                <div key={i} className="flex gap-4" aria-hidden="true">
+                  <span className="skel mt-1.5 size-2 shrink-0 rounded-full" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="skel skel-text" style={{ width: `${80 - i * 12}%` }} />
+                    <div className="skel skel-text" style={{ width: "45%" }} />
+                  </div>
+                </div>
+              ))}
+
+            {!loading && recent.length === 0 && (
+              <div className="empty-state animate-fade-in">
+                <div className="font-display text-sm uppercase text-[color:var(--text-main)]">Nenhum movimento ainda</div>
+                <p className="mx-auto max-w-[28ch] text-xs text-[color:var(--slate-light)]">
                   Cadastre o primeiro lead no pipeline e o histórico começa a aparecer aqui.
                 </p>
-                <Link to="/progresso" className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[color:var(--gold-accent)] hover:underline">
-                  Abrir pipeline <ArrowRight className="size-3.5" />
+                <Link
+                  to="/progresso"
+                  className="tap group mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[color:var(--gold-accent)] hover:underline"
+                >
+                  Abrir pipeline <ArrowRight className="icon-slide size-3.5" />
                 </Link>
               </div>
             )}
 
-            {recent.map((c, i) => (
-              <div key={c.id} className="flex gap-4">
-                <span
-                  className="mt-1.5 size-2 shrink-0 rounded-full"
-                  style={
-                    i === 0
-                      ? { background: "var(--gold-accent)", boxShadow: "0 0 10px var(--gold-accent)" }
-                      : { background: "var(--navy-deep)", border: "1px solid var(--border-card)" }
-                  }
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm">
-                    <span className={i === 0 ? "" : "text-[color:var(--text-main)]/70"}>{c.name}</span>
-                    {c.stage === "cliente" ? " — contrato ativo" : " — em negociação"}
-                    {nicheName(c.nicheId) && <span className="text-[color:var(--gold-accent)]"> · {nicheName(c.nicheId)}</span>}
-                  </div>
-                  <div className="mt-1 flex items-center gap-2 text-[11px] text-[color:var(--slate-light)]">
-                    <span className="num-tabular">{brl(c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0)}</span>
-                    <span>·</span>
-                    <span>{new Date(c.updatedAt).toLocaleDateString("pt-BR")}</span>
+            {!loading &&
+              recent.map((c, i) => (
+                <div
+                  key={c.id}
+                  className="tip tip-below -mx-2 flex gap-4 rounded-lg px-2 py-1 transition-colors duration-200 hover:bg-[color:var(--surface-raised)]"
+                  data-tip={`Atualizado em ${new Date(c.updatedAt).toLocaleString("pt-BR")}`}
+                  tabIndex={0}
+                >
+                  <span
+                    className="mt-1.5 size-2 shrink-0 rounded-full"
+                    style={
+                      i === 0
+                        ? { background: "var(--gold-accent)", boxShadow: "0 0 10px var(--gold-accent)" }
+                        : { background: "var(--navy-deep)", border: "1px solid var(--border-card)" }
+                    }
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm">
+                      <span className={i === 0 ? "" : "text-[color:var(--text-main)]/80"}>{c.name}</span>
+                      {c.stage === "cliente" ? " — contrato ativo" : " — em negociação"}
+                      {nicheName(c.nicheId) && <span className="text-[color:var(--gold-accent)]"> · {nicheName(c.nicheId)}</span>}
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 text-[11px] text-[color:var(--slate-light)]">
+                      <span className="num-tabular">{brl(c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0)}</span>
+                      <span>·</span>
+                      <span>{new Date(c.updatedAt).toLocaleDateString("pt-BR")}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))}
           </div>
+
 
           <Link
             to="/clientes"
@@ -171,18 +220,30 @@ function DashboardPage() {
             title="Pipeline Comercial"
             desc="Kanban de 8 estágios com reuniões RN1 e RN2 e trilha de auditoria."
           >
-            <div className="space-y-3">
-              <div className="h-1.5 overflow-hidden rounded-full bg-[color:var(--bg-app)]">
+            {loading ? (
+              <ChartSkeleton />
+            ) : clients.length === 0 ? (
+              <div className="empty-state">
+                <span className="label-micro">Pipeline vazio</span>
+                <span className="text-xs text-[color:var(--slate-light)]">Cadastre o primeiro lead para ver a conversão.</span>
+              </div>
+            ) : (
+              <div className="space-y-3">
                 <div
-                  className="animate-bar-grow h-full rounded-full bg-[color:var(--gold-accent)]"
-                  style={{ width: `${Math.max(4, Math.min(100, conversao))}%` }}
-                />
+                  className="tip h-1.5 overflow-hidden rounded-full bg-[color:var(--bg-app)]"
+                  data-tip={`${ativos.length} fechados de ${clients.length} registros`}
+                >
+                  <div
+                    className="animate-bar-grow chart-bar h-full rounded-full bg-[color:var(--gold-accent)]"
+                    style={{ width: `${Math.max(4, Math.min(100, conversao))}%` }}
+                  />
+                </div>
+                <div className="flex justify-between label-micro">
+                  <span>{clients.length} registros</span>
+                  <span>{conversao.toFixed(1)}% fechados</span>
+                </div>
               </div>
-              <div className="flex justify-between label-micro">
-                <span>{clients.length} registros</span>
-                <span>{conversao.toFixed(1)}% fechados</span>
-              </div>
-            </div>
+            )}
           </ModuleCard>
 
           <ModuleCard
@@ -191,20 +252,33 @@ function DashboardPage() {
             title="Banco de Nichos"
             desc="Roteiros e perguntas de qualificação organizados por segmento."
           >
-            <div className="flex h-14 items-end gap-1.5">
-              {[42, 100, 61, 34, 78, 52].map((h, i) => (
-                <div
-                  key={i}
-                  className="animate-column-grow flex-1 rounded-t-sm"
-                  style={{
-                    height: `${h}%`,
-                    background: i === 1 ? "var(--gold-accent)" : "var(--navy-deep)",
-                    animationDelay: `${i * 60}ms`,
-                  }}
-                />
-              ))}
-            </div>
-            <div className="mt-3 label-micro">{niches.length} nichos mapeados</div>
+            {loading ? (
+              <ChartSkeleton />
+            ) : niches.length === 0 ? (
+              <div className="empty-state">
+                <span className="label-micro">Nenhum nicho</span>
+                <span className="text-xs text-[color:var(--slate-light)]">Cadastre segmentos para montar seus roteiros.</span>
+              </div>
+            ) : (
+              <>
+                <div className="flex h-14 items-end gap-1.5">
+                  {niches.slice(0, 6).map((n, i) => (
+                    <div
+                      key={n.id ?? i}
+                      className="animate-column-grow chart-col tip flex-1 rounded-t-sm"
+                      data-tip={n.name}
+                      tabIndex={0}
+                      style={{
+                        height: `${34 + ((i * 37) % 66)}%`,
+                        background: i === 0 ? "var(--gold-accent)" : "var(--navy-deep)",
+                        animationDelay: `${i * 60}ms`,
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="mt-3 label-micro">{niches.length} nichos mapeados</div>
+              </>
+            )}
           </ModuleCard>
 
           <ModuleCard
@@ -213,8 +287,24 @@ function DashboardPage() {
             title="Biblioteca de Templates"
             desc="Slides das apresentações comerciais em modo ao vivo."
           >
-            <div className="num-tabular font-display text-3xl">{templates.length}</div>
-            <div className="mt-1 label-micro">apresentações prontas</div>
+            {loading ? (
+              <div className="space-y-2">
+                <div className="skel h-9 w-24" />
+                <div className="skel skel-text w-32" />
+              </div>
+            ) : templates.length === 0 ? (
+              <div className="empty-state">
+                <span className="label-micro">Sem apresentações</span>
+                <span className="text-xs text-[color:var(--slate-light)]">Crie o primeiro template comercial.</span>
+              </div>
+            ) : (
+              <>
+                <div className="num-tabular font-display text-3xl transition-colors duration-200 group-hover:text-[color:var(--gold-accent)]">
+                  {templates.length}
+                </div>
+                <div className="mt-1 label-micro">apresentações prontas</div>
+              </>
+            )}
           </ModuleCard>
 
           <ModuleCard
@@ -223,11 +313,42 @@ function DashboardPage() {
             title="Gerador de Escopos V3"
             desc="Planos comerciais, mesa de ROI e documento A4 pronto para PDF."
           >
-            <div className="num-tabular font-display text-3xl">{brl(pipelineEstimado)}</div>
-            <div className="mt-1 label-micro">em propostas circulando</div>
+            {loading ? (
+              <div className="space-y-2">
+                <div className="skel h-9 w-40" />
+                <div className="skel skel-text w-32" />
+              </div>
+            ) : (
+              <>
+                <div className="num-tabular font-display text-3xl transition-colors duration-200 group-hover:text-[color:var(--gold-accent)]">
+                  {brl(pipelineEstimado)}
+                </div>
+                <div className="mt-1 label-micro">em propostas circulando</div>
+              </>
+            )}
           </ModuleCard>
         </div>
+
       </div>
+    </div>
+  );
+}
+
+function KpiSkeleton() {
+  return (
+    <div className="glass-card p-6" aria-hidden="true">
+      <div className="skel skel-text w-28" />
+      <div className="skel mt-3 h-7 w-36" />
+      <div className="skel skel-text mt-5 w-24" />
+    </div>
+  );
+}
+
+function ChartSkeleton() {
+  return (
+    <div className="space-y-3" aria-hidden="true">
+      <div className="skel h-14 w-full" />
+      <div className="skel skel-text w-1/2" />
     </div>
   );
 }
@@ -238,30 +359,39 @@ function Kpi({
   note,
   tone,
   format,
+  tip,
 }: {
   label: string;
   value: number;
   note: string;
   tone: "gold" | "success" | "neutral";
   format?: "brl" | "pct";
+  tip?: string;
 }) {
   const animated = useCountUp(value);
   const text = format === "brl" ? brl(animated) : format === "pct" ? `${animated.toFixed(1)}%` : Math.round(animated).toLocaleString("pt-BR");
   const accent = tone === "gold" ? "var(--gold-accent)" : tone === "success" ? "var(--success)" : "var(--text-main)";
 
   return (
-    <div className="glass-card sheen-top lift-card group p-6">
+    <div
+      className="glass-card corner-glow lift-card tip group p-6"
+      data-tip={tip}
+      tabIndex={0}
+      role="group"
+      aria-label={`${label}: ${text}. ${note}`}
+    >
       <div className="label-micro">{label}</div>
       <div className="num-tabular mt-2 font-display text-[1.75rem] leading-none transition-colors duration-200 group-hover:text-[color:var(--gold-accent)]">
         {text}
       </div>
       <div className="mt-4 flex items-center gap-1.5 text-[11px] font-medium" style={{ color: accent }}>
-        <ArrowUpRight className="size-3.5" />
+        <ArrowUpRight className="icon-slide size-3.5" />
         <span className="text-[color:var(--slate-light)]">{note}</span>
       </div>
     </div>
   );
 }
+
 
 function ModuleCard({
   to,
