@@ -168,7 +168,6 @@ function PresenterPage() {
         <button onClick={goFullscreen} className="btn-ghost !p-2" aria-label="Tela cheia"><Maximize2 className="size-4" /></button>
       </div>
 
-      <div key={i} className="animate-tab-in mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center p-8 text-center">
       {currentItem?.type === "slide" && current?.imageDataUrl ? (
         <div key={i} className="animate-tab-in flex min-h-screen items-center justify-center bg-[#08080a] p-0">
           <img src={current.imageDataUrl} alt={current.title || `Slide ${i + 1}`} className="max-h-screen w-full object-contain" />
