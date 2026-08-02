@@ -58,8 +58,8 @@ function ClientesPage() {
           <tbody>
             {filtered.map((c) => (
               <tr key={c.id} onClick={() => setSelected(c)} className="cursor-pointer border-b border-[color:var(--border-card)] transition hover:bg-[color:var(--navy-deep)]">
-                <td className="px-4 py-3 font-medium">{c.name}</td>
-                <td className="px-4 py-3 text-[color:var(--slate-light)]">{c.company ?? "—"}</td>
+                <td data-private className="px-4 py-3 font-medium">{c.name}</td>
+                <td data-private className="px-4 py-3 text-[color:var(--slate-light)]">{c.company ?? "—"}</td>
                 <td className="px-4 py-3 text-xs"><span className="rounded-full bg-[color:var(--navy-deep)] px-2 py-0.5">{stageLabel(c.stage)}</span></td>
                 <td className="px-4 py-3 text-right font-semibold text-[color:var(--gold-accent)]">{brl(c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0)}</td>
                 <td className="px-4 py-3 text-xs text-[color:var(--slate-light)]">{c.whatsapp ?? c.email ?? "—"}</td>

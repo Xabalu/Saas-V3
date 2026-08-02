@@ -305,8 +305,8 @@ function ClientCard({ client, onDelete, onPresent, onScope, showPresent, draggin
           </button>
         )}
       </div>
-      <div className="truncate text-sm font-semibold">{client.name}</div>
-      {client.company && <div className="truncate text-xs text-[color:var(--slate-light)]">{client.company}</div>}
+      <div data-private className="truncate text-sm font-semibold">{client.name}</div>
+      {client.company && <div data-private className="truncate text-xs text-[color:var(--slate-light)]">{client.company}</div>}
       {value > 0 && (
         <div className="mt-2 inline-flex rounded-md bg-[color:var(--navy-deep)] px-2 py-1 text-xs font-semibold text-[color:var(--gold-accent)]">{brl(value)}</div>
       )}
