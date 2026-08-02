@@ -436,10 +436,9 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
 
         <div className="space-y-2 overflow-y-auto p-5">
           {planos.map((p) => {
-            const isEditing = editingId === p.id && draft;
             return (
               <div key={p.id} className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-3">
-                {!isEditing ? (
+                {(
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -478,76 +477,7 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
                     </div>
 
                   </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      <PlanField label="Código"><input className="input-field" value={draft!.code} onChange={(e) => setDraft({ ...draft!, code: e.target.value })} /></PlanField>
-                      <PlanField label="Nome"><input className="input-field" value={draft!.name} onChange={(e) => setDraft({ ...draft!, name: e.target.value })} /></PlanField>
-                      <PlanField label="Subtítulo"><input className="input-field" value={draft!.subtitle} onChange={(e) => setDraft({ ...draft!, subtitle: e.target.value })} /></PlanField>
-                      <PlanField label="Plataforma">
-                        <select className="input-field" value={draft!.variant} onChange={(e) => setDraft({ ...draft!, variant: e.target.value as PlanoVariant })}>
-                          {VARIANTS.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
-                        </select>
-                      </PlanField>
-                      <PlanField label="Tagline"><input className="input-field" value={draft!.tagline} onChange={(e) => setDraft({ ...draft!, tagline: e.target.value })} /></PlanField>
-                      <PlanField label="Mensalidade (R$)"><input type="number" className="input-field" value={draft!.price} onChange={(e) => setDraft({ ...draft!, price: Number(e.target.value) })} /></PlanField>
-                      <PlanField label="Setup (R$)"><input type="number" className="input-field" value={draft!.setup} onChange={(e) => setDraft({ ...draft!, setup: Number(e.target.value) })} /></PlanField>
-                      <PlanField label="Assessoria (R$)"><input type="number" className="input-field" value={draft!.assessoria} onChange={(e) => setDraft({ ...draft!, assessoria: Number(e.target.value) })} /></PlanField>
-                      <PlanField label="Verba Google (R$)"><input type="number" className="input-field" value={draft!.combustivelGoogle} onChange={(e) => setDraft({ ...draft!, combustivelGoogle: Number(e.target.value) })} /></PlanField>
-                      <PlanField label="Verba Meta (R$)"><input type="number" className="input-field" value={draft!.combustivelMeta} onChange={(e) => setDraft({ ...draft!, combustivelMeta: Number(e.target.value) })} /></PlanField>
-                    </div>
-                    <label className="flex items-center gap-2 text-xs">
-                      <input type="checkbox" className="size-4 accent-[color:var(--gold-accent)]" checked={!!draft!.multi} onChange={(e) => setDraft({ ...draft!, multi: e.target.checked })} />
-                      Multiunidade (matriz + unidade)
-                    </label>
-
-                    {/* ---- Documento HTML personalizado ---- */}
-                    <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-surface)] p-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="inline-flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
-                          <Code2 className="size-3.5" /> Documento HTML personalizado
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 text-xs">
-                            <Upload className="size-3.5" /> Anexar .html
-                            <input
-                              type="file"
-                              accept=".html,.htm,text/html"
-                              className="hidden"
-                              onChange={(e) => { const f = e.target.files?.[0]; if (f) importHtmlFile(f); e.target.value = ""; }}
-                            />
-                          </label>
-                          <button
-                            className="btn-ghost inline-flex items-center gap-1.5 text-xs"
-                            onClick={() => setDraft({ ...draft!, customHtml: "", htmlFileName: "", useCustomHtml: false })}
-                          >
-                            <Eraser className="size-3.5" /> Limpar
-                          </button>
-                        </div>
-                      </div>
-
-                      <textarea
-                        className="input-field mt-2 h-40 resize-y font-mono text-[11px] leading-relaxed"
-                        spellCheck={false}
-                        placeholder={'Cole aqui o HTML da proposta. Ex.: <h1>{{nome}}</h1><p>Cliente: {{cliente}} — {{mensalidade}}/mês</p>'}
-                        value={draft!.customHtml ?? ""}
-                        onChange={(e) => setDraft({ ...draft!, customHtml: e.target.value })}
-                      />
-
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                        <label className="flex items-center gap-2 text-xs">
-                          <input
-                            type="checkbox"
-                            className="size-4 accent-[color:var(--gold-accent)]"
-                            checked={!!draft!.useCustomHtml}
-                            disabled={!draft!.customHtml?.trim()}
-                            onChange={(e) => setDraft({ ...draft!, useCustomHtml: e.target.checked })}
-                          />
-                          Usar este HTML no preview A4 / PDF
-                        </label>
-                        {draft!.htmlFileName && (
-                          <span className="text-[10px] text-[color:var(--slate-light)]">Arquivo: {draft!.htmlFileName}</span>
-                        )}
+                )}
                       </div>
 
                       <p className="mt-2 text-[10px] leading-relaxed text-[color:var(--slate-light)]">
@@ -568,6 +498,16 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
             <p className="rounded-lg border border-dashed border-[color:var(--border-card)] p-8 text-center text-sm text-[color:var(--slate-light)]">Nenhum plano cadastrado.</p>
           )}
         </div>
+
+        {draft && editingId !== null && (
+          <PlanSheetEditor
+            draft={draft}
+            setDraft={setDraft}
+            onCancel={() => { setEditingId(null); setDraft(null); }}
+            onSave={saveDraft}
+            onImportHtml={importHtmlFile}
+          />
+        )}
       </div>
     </div>,
     document.body
