@@ -55,9 +55,14 @@ function useCountUp(value: number, duration = 900) {
 }
 
 function DashboardPage() {
-  const clients = useLiveQuery(() => db.clients.toArray(), []) ?? [];
-  const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
-  const templates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
+  const clientsRaw = useLiveQuery(() => db.clients.toArray(), []);
+  const nichesRaw = useLiveQuery(() => db.niches.toArray(), []);
+  const templatesRaw = useLiveQuery(() => db.templates.toArray(), []);
+  const loading = clientsRaw === undefined || nichesRaw === undefined || templatesRaw === undefined;
+
+  const clients = clientsRaw ?? [];
+  const niches = nichesRaw ?? [];
+  const templates = templatesRaw ?? [];
 
   const leadsAtivos = clients.filter(
     (c) => c.stage !== "cliente" && c.stage !== "proposta_excluida" && c.stage !== "proposta_recusada"
@@ -71,6 +76,7 @@ function DashboardPage() {
 
   const recent = [...clients].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
   const nicheName = (id?: number) => niches.find((n) => n.id === id)?.name;
+
 
   return (
     <div className="mx-auto max-w-[1500px] p-4 md:p-8">
