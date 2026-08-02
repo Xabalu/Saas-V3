@@ -7,8 +7,19 @@ export type StageKey =
   | "proposta_analise"
   | "contrato_analise"
   | "cliente"
+  | "upsell"
   | "proposta_excluida"
   | "proposta_recusada";
+
+/** Natureza da receita do registro. */
+export type RevenueType = "recurring" | "transactional";
+
+/** Ciclo de vida comercial do cliente. */
+export type LifecycleStage =
+  | "lead"
+  | "transactional_customer"
+  | "recurring_customer"
+  | "churned";
 
 export interface HistoryEntry {
   at: number;
