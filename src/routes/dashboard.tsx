@@ -92,26 +92,48 @@ function DashboardPage() {
         <div className="flex items-center gap-3">
           <Link
             to="/escopos"
-            className="rounded-xl border border-[color:var(--gold-accent)] px-5 py-2.5 text-sm font-semibold text-[color:var(--gold-accent)] transition-all duration-200 hover:bg-[color:var(--gold-accent)] hover:text-[color:var(--bg-app)]"
+            className="tap tip rounded-xl border border-[color:var(--gold-accent)] px-5 py-2.5 text-sm font-semibold text-[color:var(--gold-accent)] hover:bg-[color:var(--gold-accent)] hover:text-[color:var(--bg-app)]"
+            data-tip="Gerar um documento A4 de escopo"
           >
             Emitir Escopo
           </Link>
-          <Link to="/progresso" className="btn-gold press inline-flex items-center gap-2 !rounded-xl">
+          <Link
+            to="/progresso"
+            className="btn-gold tap tip inline-flex items-center gap-2 !rounded-xl"
+            data-tip="Adicionar um lead ao pipeline"
+          >
             <Plus className="size-4" /> Novo Cadastro
           </Link>
-          <div className="hidden size-11 place-items-center rounded-full border border-[color:var(--border-card)] bg-[color:var(--surface-raised)] text-[color:var(--slate-light)] sm:grid">
+          <button
+            type="button"
+            className="tap tip hidden size-11 place-items-center rounded-full border border-[color:var(--border-card)] bg-[color:var(--surface-raised)] text-[color:var(--slate-light)] hover:border-[color:var(--border-glass)] hover:text-[color:var(--gold-accent)] sm:grid"
+            data-tip="Sem notificações no momento"
+            aria-label="Notificações"
+          >
             <Bell className="size-[18px]" />
-          </div>
+          </button>
         </div>
       </header>
 
       {/* ===== KPIs ===== */}
       <div className="stagger-children mb-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Faturamento Mensal" value={faturamentoMensal} format="brl" note="Receita recorrente real" tone="gold" />
-        <Kpi label="Leads em Negociação" value={leadsAtivos} note="Cadastros no funil ativo" tone="neutral" />
-        <Kpi label="Taxa de Conversão" value={conversao} format="pct" note="Leads que viraram cliente" tone="success" />
-        <Kpi label="Pipeline Estimado" value={pipelineEstimado} format="brl" note="Oportunidades em aberto" tone="gold" />
+        {loading ? (
+          <>
+            <KpiSkeleton />
+            <KpiSkeleton />
+            <KpiSkeleton />
+            <KpiSkeleton />
+          </>
+        ) : (
+          <>
+            <Kpi label="Faturamento Mensal" value={faturamentoMensal} format="brl" note="Receita recorrente real" tone="gold" tip={`${ativos.length} contrato(s) ativo(s) somados`} />
+            <Kpi label="Leads em Negociação" value={leadsAtivos} note="Cadastros no funil ativo" tone="neutral" tip="Exclui clientes fechados, recusados e excluídos" />
+            <Kpi label="Taxa de Conversão" value={conversao} format="pct" note="Leads que viraram cliente" tone="success" tip={`${ativos.length} de ${clients.length} registros`} />
+            <Kpi label="Pipeline Estimado" value={pipelineEstimado} format="brl" note="Oportunidades em aberto" tone="gold" tip="Soma dos valores de proposta em negociação" />
+          </>
+        )}
       </div>
+
 
       {/* ===== Grade principal ===== */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
