@@ -159,14 +159,17 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
       <div className="border-t border-[color:var(--border-card)] p-2">
         <button
           onClick={onToggle}
-          className="press flex w-full items-center justify-center rounded-xl p-2 text-[color:var(--slate-light)] transition-colors duration-200 hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
+          className="tap tip flex w-full items-center justify-center rounded-xl p-2 text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
           aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
+          aria-expanded={!collapsed}
+          data-tip={collapsed ? "Expandir menu" : "Recolher menu"}
         >
           <span className="inline-block transition-transform duration-300" style={{ transform: collapsed ? "rotate(0deg)" : "rotate(180deg)" }}>
             <PanelLeftOpen className="size-4" />
           </span>
         </button>
       </div>
+
     </aside>
   );
 }
