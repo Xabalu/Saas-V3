@@ -47,7 +47,7 @@ function StagePage() {
     if (!ready) return;
     setPrivacy(true);
     navigate({
-      to: "/templates/$id/apresentar",
+      to: "/apresentacao/$id",
       params: { id: String(templateId) },
       search: { clientId: clientId ?? undefined, nicheId: nicheId ?? undefined },
     });

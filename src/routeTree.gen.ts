@@ -17,6 +17,8 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ClientesRouteImport } from './routes/clientes'
 import { Route as ApresentarRouteImport } from './routes/apresentar'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApresentacaoNotasRouteImport } from './routes/apresentacao.notas'
+import { Route as ApresentacaoIdRouteImport } from './routes/apresentacao.$id'
 
 const TemplatesRoute = TemplatesRouteImport.update({
   id: '/templates',
@@ -58,6 +60,16 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApresentacaoNotasRoute = ApresentacaoNotasRouteImport.update({
+  id: '/apresentacao/notas',
+  path: '/apresentacao/notas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApresentacaoIdRoute = ApresentacaoIdRouteImport.update({
+  id: '/apresentacao/$id',
+  path: '/apresentacao/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -68,6 +80,8 @@ export interface FileRoutesByFullPath {
   '/nichos': typeof NichosRoute
   '/progresso': typeof ProgressoRoute
   '/templates': typeof TemplatesRoute
+  '/apresentacao/$id': typeof ApresentacaoIdRoute
+  '/apresentacao/notas': typeof ApresentacaoNotasRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,6 +92,8 @@ export interface FileRoutesByTo {
   '/nichos': typeof NichosRoute
   '/progresso': typeof ProgressoRoute
   '/templates': typeof TemplatesRoute
+  '/apresentacao/$id': typeof ApresentacaoIdRoute
+  '/apresentacao/notas': typeof ApresentacaoNotasRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,6 +105,8 @@ export interface FileRoutesById {
   '/nichos': typeof NichosRoute
   '/progresso': typeof ProgressoRoute
   '/templates': typeof TemplatesRoute
+  '/apresentacao/$id': typeof ApresentacaoIdRoute
+  '/apresentacao/notas': typeof ApresentacaoNotasRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +119,8 @@ export interface FileRouteTypes {
     | '/nichos'
     | '/progresso'
     | '/templates'
+    | '/apresentacao/$id'
+    | '/apresentacao/notas'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +131,8 @@ export interface FileRouteTypes {
     | '/nichos'
     | '/progresso'
     | '/templates'
+    | '/apresentacao/$id'
+    | '/apresentacao/notas'
   id:
     | '__root__'
     | '/'
@@ -121,6 +143,8 @@ export interface FileRouteTypes {
     | '/nichos'
     | '/progresso'
     | '/templates'
+    | '/apresentacao/$id'
+    | '/apresentacao/notas'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,6 +156,8 @@ export interface RootRouteChildren {
   NichosRoute: typeof NichosRoute
   ProgressoRoute: typeof ProgressoRoute
   TemplatesRoute: typeof TemplatesRoute
+  ApresentacaoIdRoute: typeof ApresentacaoIdRoute
+  ApresentacaoNotasRoute: typeof ApresentacaoNotasRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,6 +218,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/apresentacao/notas': {
+      id: '/apresentacao/notas'
+      path: '/apresentacao/notas'
+      fullPath: '/apresentacao/notas'
+      preLoaderRoute: typeof ApresentacaoNotasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/apresentacao/$id': {
+      id: '/apresentacao/$id'
+      path: '/apresentacao/$id'
+      fullPath: '/apresentacao/$id'
+      preLoaderRoute: typeof ApresentacaoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -204,6 +244,8 @@ const rootRouteChildren: RootRouteChildren = {
   NichosRoute: NichosRoute,
   ProgressoRoute: ProgressoRoute,
   TemplatesRoute: TemplatesRoute,
+  ApresentacaoIdRoute: ApresentacaoIdRoute,
+  ApresentacaoNotasRoute: ApresentacaoNotasRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
