@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useLiveQuery } from "dexie-react-hooks";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, Play, ArrowLeft, ShieldCheck, MonitorPlay, Users, BookOpen, Check } from "lucide-react";
 import { db } from "@/lib/db";
 import { usePrivacyStore } from "@/lib/stores/privacy-store";
@@ -9,7 +9,7 @@ export const Route = createFileRoute("/apresentar")({
   head: () => ({
     meta: [
       { title: "Modo Palco — SaaS Método V3" },
-      { name: "description", content: "Selecione o cliente, o template e o nicho para iniciar a apresentação ao vivo sem expor dados internos." },
+      { name: "description", content: "Selecione a reunião e o cliente do Kanban para iniciar a apresentação ao vivo sem expor dados internos." },
       { property: "og:title", content: "Modo Palco — Apresentação segura" },
       { property: "og:description", content: "Apresente reuniões sem expor valores ou outros clientes." },
       { name: "robots", content: "noindex" },
@@ -18,6 +18,13 @@ export const Route = createFileRoute("/apresentar")({
   component: StagePage,
 });
 
+type MeetingKey = "RN1" | "RN2";
+
+const MEETINGS: Record<MeetingKey, { stage: string; label: string; sub: string }> = {
+  RN1: { stage: "diagnostico", label: "Reunião 1 — Diagnóstico", sub: "REU. DIAGNÓSTICO" },
+  RN2: { stage: "proposta", label: "Reunião 2 — Proposta", sub: "REU. PROPOSTA" },
+};
+
 function StagePage() {
   const navigate = useNavigate();
   const clients = useLiveQuery(() => db.clients.toArray(), []) ?? [];
@@ -25,21 +32,43 @@ function StagePage() {
   const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
   const setPrivacy = usePrivacyStore((s) => s.setPrivacy);
 
+  const [meeting, setMeeting] = useState<MeetingKey>("RN1");
   const [q, setQ] = useState("");
   const [clientId, setClientId] = useState<number | null>(null);
   const [templateId, setTemplateId] = useState<number | null>(null);
-  const [nicheId, setNicheId] = useState<number | null>(null);
 
-  const filtered = useMemo(
-    () => clients.filter((c) => !q || `${c.name} ${c.company ?? ""}`.toLowerCase().includes(q.toLowerCase())),
-    [clients, q]
+  const stageClients = useMemo(
+    () => clients.filter((c) => c.stage === MEETINGS[meeting].stage),
+    [clients, meeting]
   );
 
-  const selectClient = (id: number) => {
-    setClientId(id);
-    const c = clients.find((x) => x.id === id);
-    if (c?.nicheId) setNicheId(c.nicheId);
-  };
+  const filtered = useMemo(
+    () => stageClients.filter((c) => !q || `${c.name} ${c.company ?? ""}`.toLowerCase().includes(q.toLowerCase())),
+    [stageClients, q]
+  );
+
+  const meetingTemplates = useMemo(
+    () => templates.filter((t) => t.type === meeting),
+    [templates, meeting]
+  );
+
+  // Reset seleções ao trocar de reunião e pré-selecionar o template padrão.
+  useEffect(() => {
+    setClientId(null);
+    setQ("");
+  }, [meeting]);
+
+  useEffect(() => {
+    setTemplateId((prev) =>
+      prev != null && meetingTemplates.some((t) => t.id === prev)
+        ? prev
+        : (meetingTemplates[0]?.id ?? null)
+    );
+  }, [meetingTemplates]);
+
+  const selectedClient = clients.find((c) => c.id === clientId) ?? null;
+  const nicheId = selectedClient?.nicheId ?? null;
+  const nicheName = niches.find((n) => n.id === nicheId)?.name ?? null;
 
   const ready = clientId != null && templateId != null;
 
@@ -68,22 +97,50 @@ function StagePage() {
         <div className="animate-tab-in">
           <h1 className="font-display text-2xl uppercase leading-none md:text-4xl">Modo Palco</h1>
           <p className="mt-3 max-w-2xl text-sm text-[color:var(--slate-light)]">
-            Esta tela é a única porta de entrada da apresentação. Nada do CRM — valores, pipeline ou outros clientes — é carregado depois que a reunião começa.
+            Escolha a reunião: a lista mostra apenas os clientes que estão na coluna correspondente do Kanban. Nada do CRM é carregado depois que a apresentação começa.
           </p>
         </div>
 
         <div className="mt-8 grid gap-5 lg:grid-cols-[1.15fr_1fr]">
           <section className="glass-card p-5">
-            <StepTitle n={1} icon={Users} label="Cliente da reunião" />
+            <StepTitle n={1} icon={Users} label="Reunião e cliente" />
+
+            <div role="tablist" aria-label="Tipo de reunião" className="mt-4 grid grid-cols-2 gap-2">
+              {(Object.keys(MEETINGS) as MeetingKey[]).map((k) => {
+                const count = clients.filter((c) => c.stage === MEETINGS[k].stage).length;
+                const active = meeting === k;
+                return (
+                  <button
+                    key={k}
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setMeeting(k)}
+                    className={`tap rounded-xl border px-3 py-2.5 text-left transition ${
+                      active
+                        ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/10"
+                        : "border-[color:var(--border-card)] hover:border-[color:var(--border-glass)]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">{k}</span>
+                      <span className="rounded-full bg-[color:var(--surface-raised)] px-2 py-0.5 text-[10px] text-[color:var(--slate-light)]">{count}</span>
+                    </div>
+                    <div className="mt-1 text-sm font-medium leading-tight">{MEETINGS[k].label}</div>
+                    <div className="text-[11px] text-[color:var(--slate-light)]">Kanban: {MEETINGS[k].sub}</div>
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="relative mt-4">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[color:var(--slate-light)]" />
               <input className="input-field !pl-9" placeholder="Buscar cliente ou empresa..." value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar cliente" />
             </div>
-            <ul role="list" className="mt-3 max-h-[340px] space-y-1.5 overflow-y-auto pr-1">
+            <ul role="list" className="mt-3 max-h-[300px] space-y-1.5 overflow-y-auto pr-1">
               {filtered.map((c) => (
                 <li key={c.id}>
                   <button
-                    onClick={() => selectClient(c.id!)}
+                    onClick={() => setClientId(c.id!)}
                     aria-pressed={clientId === c.id}
                     className={`tap flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ${
                       clientId === c.id
@@ -96,7 +153,10 @@ function StagePage() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{c.name}</span>
-                      <span className="block truncate text-[11px] text-[color:var(--slate-light)]">{c.company ?? "Sem empresa"}</span>
+                      <span className="block truncate text-[11px] text-[color:var(--slate-light)]">
+                        {c.company ?? "Sem empresa"}
+                        {c.nicheId ? ` · ${niches.find((n) => n.id === c.nicheId)?.name ?? "Nicho"}` : ""}
+                      </span>
                     </span>
                     {clientId === c.id && <Check className="size-4 text-[color:var(--gold-accent)]" />}
                   </button>
@@ -104,7 +164,7 @@ function StagePage() {
               ))}
               {filtered.length === 0 && (
                 <li className="rounded-xl border border-dashed border-[color:var(--border-card)] p-6 text-center text-xs text-[color:var(--slate-light)]">
-                  Nenhum cliente encontrado. Cadastre no pipeline primeiro.
+                  Nenhum cliente em <strong>{MEETINGS[meeting].sub}</strong>. Mova o card no pipeline para essa coluna.
                 </li>
               )}
             </ul>
@@ -112,9 +172,9 @@ function StagePage() {
 
           <div className="space-y-5">
             <section className="glass-card p-5">
-              <StepTitle n={2} icon={MonitorPlay} label="Template da reunião" />
+              <StepTitle n={2} icon={MonitorPlay} label={`Template ${meeting}`} />
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                {templates.map((t) => (
+                {meetingTemplates.map((t) => (
                   <button
                     key={t.id}
                     onClick={() => setTemplateId(t.id!)}
@@ -130,25 +190,21 @@ function StagePage() {
                     <div className="mt-1 text-[11px] text-[color:var(--slate-light)]">{t.slides.length} slides</div>
                   </button>
                 ))}
-                {templates.length === 0 && (
-                  <p className="col-span-full text-xs text-[color:var(--slate-light)]">Nenhum template criado ainda.</p>
+                {meetingTemplates.length === 0 && (
+                  <p className="col-span-full text-xs text-[color:var(--slate-light)]">Nenhum template {meeting} criado ainda.</p>
                 )}
               </div>
             </section>
 
             <section className="glass-card p-5">
-              <StepTitle n={3} icon={BookOpen} label="Nicho (perguntas injetadas)" />
-              <select
-                className="input-field mt-4"
-                value={nicheId ?? ""}
-                onChange={(e) => setNicheId(e.target.value ? Number(e.target.value) : null)}
-                aria-label="Nicho da apresentação"
-              >
-                <option value="">Sem perguntas de nicho</option>
-                {niches.map((n) => (
-                  <option key={n.id} value={n.id}>{n.name}</option>
-                ))}
-              </select>
+              <StepTitle n={3} icon={BookOpen} label="Nicho (da ficha do cliente)" />
+              <p className="mt-3 text-sm">
+                {selectedClient
+                  ? nicheName
+                    ? <>Perguntas de <strong className="text-[color:var(--gold-accent)]">{nicheName}</strong> serão injetadas automaticamente.</>
+                    : <span className="text-[color:var(--slate-light)]">Este cliente não tem nicho na ficha — a apresentação segue sem perguntas de nicho.</span>
+                  : <span className="text-[color:var(--slate-light)]">Selecione um cliente para herdar o nicho cadastrado na ficha.</span>}
+              </p>
             </section>
 
             <button onClick={start} disabled={!ready} className="btn-gold flex w-full items-center justify-center gap-2 py-3 disabled:cursor-not-allowed disabled:opacity-40">
