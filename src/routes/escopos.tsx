@@ -446,6 +446,11 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
                       <div className="flex items-center gap-2">
                         <span className="rounded border border-[color:var(--border-card)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest text-[color:var(--slate-light)]">{p.code}</span>
                         {p.isDefault && <span className="text-[9px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Padrão</span>}
+                        {p.customHtml?.trim() && (
+                          <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest ${p.useCustomHtml ? "border-[color:var(--success)]/50 text-[color:var(--success)]" : "border-[color:var(--border-card)] text-[color:var(--slate-light)]"}`}>
+                            <Code2 className="size-3" /> HTML{p.useCustomHtml ? " ativo" : ""}
+                          </span>
+                        )}
                       </div>
                       <div className="mt-1 truncate text-sm font-semibold">{p.name} — {p.subtitle}</div>
                       <div className="mt-0.5 text-[11px] text-[color:var(--slate-light)]">
@@ -453,14 +458,26 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="mr-1 flex flex-col gap-0.5">
+                        <button onClick={() => movePlan(p, -1)} disabled={p.id === planos[0]?.id} aria-label="Mover para cima" className="grid size-4 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--gold-accent)] disabled:opacity-30">
+                          <ArrowUp className="size-3" />
+                        </button>
+                        <button onClick={() => movePlan(p, 1)} disabled={p.id === planos[planos.length - 1]?.id} aria-label="Mover para baixo" className="grid size-4 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--gold-accent)] disabled:opacity-30">
+                          <ArrowDown className="size-3" />
+                        </button>
+                      </div>
                       <button onClick={() => setDefault(p)} aria-pressed={!!p.isDefault} aria-label="Definir como padrão" className={`grid size-8 place-items-center rounded-md border transition ${p.isDefault ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/15 text-[color:var(--gold-accent)]" : "border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:text-[color:var(--gold-accent)]"}`}>
                         <Star className={`size-3.5 ${p.isDefault ? "fill-current" : ""}`} />
+                      </button>
+                      <button onClick={() => duplicatePlan(p)} aria-label="Duplicar plano" className="grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--text-main)]">
+                        <Copy className="size-3.5" />
                       </button>
                       <button onClick={() => startEdit(p)} className="btn-ghost text-xs">Editar</button>
                       <button onClick={() => removePlan(p)} aria-label="Excluir plano" className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20">
                         <Trash2 className="size-3.5" />
                       </button>
                     </div>
+
                   </div>
                 ) : (
                   <div className="space-y-3">
