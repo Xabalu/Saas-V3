@@ -71,7 +71,7 @@ function TemplatesPage() {
       </div>
 
       <div className="stagger-children grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[].map((t: any, ti: number) => (
+        {filtered.map((t, ti) => (
           <div key={t.id ?? `tpl-${ti}`} className="glass-card group relative p-5 transition hover:border-[color:var(--border-glass)]">
 
             <div className="mb-3 flex items-start justify-between">
