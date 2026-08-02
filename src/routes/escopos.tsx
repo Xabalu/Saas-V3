@@ -536,3 +536,158 @@ function Field({ icon: Icon, label, children }: { icon: any; label: string; chil
   );
 }
 
+
+/* ============================================================
+   EDITOR EM FOLHA (WYSIWYG A4)
+   ============================================================ */
+
+function PlanSheetEditor({
+  draft,
+  setDraft,
+  onCancel,
+  onSave,
+  onImportHtml,
+}: {
+  draft: PlanoComercial;
+  setDraft: (p: PlanoComercial) => void;
+  onCancel: () => void;
+  onSave: () => void;
+  onImportHtml: (f: File) => void;
+}) {
+  const [showPanel, setShowPanel] = useState(true);
+  const doc: PlanDoc = useMemo(() => resolveDoc(draft), [draft]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.stopPropagation(); onCancel(); }
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") onSave();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [onCancel, onSave]);
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div className="animate-tab-in fixed inset-0 z-[110] flex flex-col bg-[color:var(--navy-deep)]">
+      {/* Toolbar */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--border-card)] bg-[color:var(--navy-surface)] px-4 py-3">
+        <div className="min-w-0">
+          <h3 className="font-display text-base font-bold">Editar {draft.code}</h3>
+          <p className="truncate text-[11px] text-[color:var(--slate-light)]">
+            Clique em qualquer texto da folha para editar. As alterações aparecem no PDF final.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            className="btn-ghost inline-flex items-center gap-1.5 text-xs"
+            onClick={() => setDraft({ ...draft, doc: buildDefaultDoc(draft) })}
+          >
+            <RefreshCw className="size-3.5" /> Restaurar conteúdo padrão
+          </button>
+          <button className="btn-ghost inline-flex items-center gap-1.5 text-xs" onClick={() => setShowPanel((v) => !v)}>
+            <Settings2 className="size-3.5" /> {showPanel ? "Ocultar" : "Ajustes"} avançados
+          </button>
+          <button className="btn-ghost text-xs" onClick={onCancel}>Cancelar</button>
+          <button className="btn-gold inline-flex items-center gap-1.5 text-xs" onClick={onSave}>
+            <Check className="size-3.5" /> Salvar Plano Comercial
+          </button>
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1">
+        {/* Folha */}
+        <div className="a4-scroll min-w-0 flex-1 overflow-auto bg-[color:var(--navy-deep)] p-6">
+          <PlanSheet
+            plano={draft}
+            doc={doc}
+            editable
+            onChange={(d) => setDraft({ ...draft, doc: d })}
+            meta={{
+              cliente: "{{cliente}}",
+              dataEmissao: new Date().toISOString().slice(0, 10),
+              nivelAcesso: NIVEIS_ACESSO[0],
+              statusDoc: STATUS_DOC[0],
+            }}
+          />
+        </div>
+
+        {/* Painel avançado */}
+        {showPanel && (
+          <aside className="no-print w-[340px] shrink-0 space-y-4 overflow-y-auto border-l border-[color:var(--border-card)] bg-[color:var(--navy-surface)] p-4">
+            <div>
+              <div className="mb-2 font-display text-[11px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
+                Identificação & Valores
+              </div>
+              <div className="grid gap-2">
+                <PlanField label="Código"><input className="input-field" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} /></PlanField>
+                <PlanField label="Nome"><input className="input-field" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></PlanField>
+                <PlanField label="Subtítulo"><input className="input-field" value={draft.subtitle} onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} /></PlanField>
+                <PlanField label="Plataforma">
+                  <select className="input-field" value={draft.variant} onChange={(e) => setDraft({ ...draft, variant: e.target.value as PlanoVariant })}>
+                    {VARIANTS.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                  </select>
+                </PlanField>
+                <PlanField label="Tagline"><input className="input-field" value={draft.tagline} onChange={(e) => setDraft({ ...draft, tagline: e.target.value })} /></PlanField>
+                <div className="grid grid-cols-2 gap-2">
+                  <PlanField label="Mensalidade (R$)"><input type="number" className="input-field" value={draft.price} onChange={(e) => setDraft({ ...draft, price: Number(e.target.value) })} /></PlanField>
+                  <PlanField label="Setup (R$)"><input type="number" className="input-field" value={draft.setup} onChange={(e) => setDraft({ ...draft, setup: Number(e.target.value) })} /></PlanField>
+                  <PlanField label="Assessoria (R$)"><input type="number" className="input-field" value={draft.assessoria} onChange={(e) => setDraft({ ...draft, assessoria: Number(e.target.value) })} /></PlanField>
+                  <PlanField label="Verba Google (R$)"><input type="number" className="input-field" value={draft.combustivelGoogle} onChange={(e) => setDraft({ ...draft, combustivelGoogle: Number(e.target.value) })} /></PlanField>
+                  <PlanField label="Verba Meta (R$)"><input type="number" className="input-field" value={draft.combustivelMeta} onChange={(e) => setDraft({ ...draft, combustivelMeta: Number(e.target.value) })} /></PlanField>
+                </div>
+                <label className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" className="size-4 accent-[color:var(--gold-accent)]" checked={!!draft.multi} onChange={(e) => setDraft({ ...draft, multi: e.target.checked })} />
+                  Multiunidade (matriz + unidade)
+                </label>
+              </div>
+              <p className="mt-2 text-[10px] leading-relaxed text-[color:var(--slate-light)]">
+                Os valores acima alimentam o CRM. Os números impressos na Mesa de Investimento são editados direto na folha.
+              </p>
+            </div>
+
+            {/* Documento HTML personalizado */}
+            <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
+                  <Code2 className="size-3.5" /> HTML personalizado
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 text-[11px]">
+                    <Upload className="size-3.5" /> .html
+                    <input type="file" accept=".html,.htm,text/html" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportHtml(f); e.target.value = ""; }} />
+                  </label>
+                  <button className="btn-ghost inline-flex items-center gap-1.5 text-[11px]" onClick={() => setDraft({ ...draft, customHtml: "", htmlFileName: "", useCustomHtml: false })}>
+                    <Eraser className="size-3.5" /> Limpar
+                  </button>
+                </div>
+              </div>
+              <textarea
+                className="input-field mt-2 h-32 resize-y font-mono text-[11px] leading-relaxed"
+                spellCheck={false}
+                placeholder={'<h1>{{nome}}</h1><p>Cliente: {{cliente}} — {{mensalidade}}/mês</p>'}
+                value={draft.customHtml ?? ""}
+                onChange={(e) => setDraft({ ...draft, customHtml: e.target.value })}
+              />
+              <label className="mt-2 flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-[color:var(--gold-accent)]"
+                  checked={!!draft.useCustomHtml}
+                  disabled={!draft.customHtml?.trim()}
+                  onChange={(e) => setDraft({ ...draft, useCustomHtml: e.target.checked })}
+                />
+                Usar este HTML no lugar da folha
+              </label>
+              {draft.htmlFileName && <div className="mt-1 text-[10px] text-[color:var(--slate-light)]">Arquivo: {draft.htmlFileName}</div>}
+              <p className="mt-2 text-[10px] leading-relaxed text-[color:var(--slate-light)]">
+                Tokens: {HTML_TOKENS.map((t) => `{{${t}}}`).join(" · ")}.
+              </p>
+            </div>
+          </aside>
+        )}
+      </div>
+    </div>,
+    document.body
+  );
+}
