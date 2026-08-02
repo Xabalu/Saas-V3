@@ -44,6 +44,18 @@ export interface Client {
   estimatedValue?: number;
   proposalValue?: number;
   closedValue?: number;
+  /** Natureza da receita: recorrente (MRR) ou pontual (isca/tripwire). */
+  revenueType?: RevenueType;
+  /** Estágio do ciclo de vida comercial. */
+  lifecycleStage?: LifecycleStage;
+  /** Valor da venda pontual (não entra no MRR). */
+  oneOffValue?: number;
+  /** Nome do serviço pontual vendido (ex.: Ficha do Google). */
+  oneOffService?: string;
+  /** Data (epoch ms) da venda/entrega pontual — usada para receita do mês. */
+  oneOffAt?: number;
+  /** Prazo (epoch ms) da SLA de contato para tentativa de upsell. */
+  upsellDueAt?: number;
   responsible?: string;
   reason?: string;
   order: number;
