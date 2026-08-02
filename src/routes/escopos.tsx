@@ -264,15 +264,12 @@ function PropostasV3Page() {
                   }}
                 />
               ) : (
-              <div className="a4-page a4-corporate animate-fade-in">
-                <A4Header plano={plano} nivelAcesso={nivelAcesso} dataEmissao={dataEmissao} statusDoc={statusDoc} />
-                <A4PlanBanner plano={plano} clientDisplay={clientDisplay} />
-                <A4Deliverables plano={plano} />
-                <A4InvestmentTable plano={plano} />
-                <A4Insight />
-                <A4Footer />
-              </div>
+                <PlanSheet
+                  plano={plano}
+                  meta={{ cliente: clientDisplay, dataEmissao, nivelAcesso, statusDoc }}
+                />
               )
+
             ) : (
               <div className="rounded-xl border border-dashed border-[color:var(--border-card)] p-10 text-center text-sm text-[color:var(--slate-light)]">
                 Selecione ou cadastre um plano comercial para gerar o documento.
