@@ -217,9 +217,6 @@ class MethodDB extends Dexie {
               c.lifecycleStage ?? (c.stage === "cliente" ? "recurring_customer" : "lead");
           });
       });
-    this.version(5).stores({
-      planosComerciais: "++id, code, order, isDefault",
-    });
     this.version(4)
       .stores({
         planosComerciais: "++id, code, order, isDefault",
@@ -234,6 +231,9 @@ class MethodDB extends Dexie {
             p.useCustomHtml = p.useCustomHtml ?? false;
           });
       });
+    this.version(5).stores({
+      planosComerciais: "++id, code, order, isDefault",
+    });
   }
 }
 
