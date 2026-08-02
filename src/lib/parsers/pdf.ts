@@ -7,6 +7,7 @@ export type ParseProgress = (done: number, total: number) => void;
  * Converte um PDF em slides de imagem (WebP/JPEG 1280px) 100% no navegador via PDF.js.
  */
 export async function parsePdfToSlides(file: File, onProgress?: ParseProgress): Promise<Slide[]> {
+  // @ts-expect-error — o build UMD do pdf.js não expõe tipos
   const pdfjs: any = await import("pdfjs-dist/build/pdf");
   pdfjs.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
