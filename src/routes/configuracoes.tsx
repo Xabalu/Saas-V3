@@ -1,0 +1,132 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Settings, Eye, Presentation, RotateCcw } from "lucide-react";
+import { useSettingsStore, type StartupStagePref } from "@/lib/stores/settings-store";
+
+export const Route = createFileRoute("/configuracoes")({
+  head: () => ({
+    meta: [
+      { title: "Configurações — SaaS Método V3" },
+      { name: "description", content: "Ajuste o Modo Cliente, o religamento automático e o comportamento de abertura do sistema." },
+      { property: "og:title", content: "Configurações do Sistema — Método V3" },
+      { property: "og:description", content: "Preferências de privacidade, Modo Palco e abertura do sistema." },
+    ],
+  }),
+  component: SettingsPage,
+});
+
+const STARTUP_OPTIONS: { value: StartupStagePref; label: string; desc: string }[] = [
+  { value: "ask", label: "Perguntar", desc: "Ao abrir, pergunta se você quer ir direto ao Modo Palco." },
+  { value: "always", label: "Sempre abrir no Palco", desc: "Vai direto para o Modo Palco na abertura." },
+  { value: "never", label: "Nunca perguntar", desc: "Abre sempre no Dashboard, sem pergunta." },
+];
+
+function SettingsPage() {
+  const s = useSettingsStore();
+
+  return (
+    <div className="mx-auto max-w-[900px] p-4 md:p-6">
+      <div className="mb-6 flex items-center gap-3">
+        <span className="grid size-10 place-items-center rounded-xl border border-[color:var(--border-card)] bg-[color:var(--surface-raised)] text-[color:var(--gold-accent)]">
+          <Settings className="size-5" />
+        </span>
+        <div>
+          <h1 className="font-display text-2xl font-bold md:text-3xl">Configurações</h1>
+          <p className="mt-1 text-sm text-[color:var(--slate-light)]">Preferências salvas neste dispositivo.</p>
+        </div>
+        <button className="btn-ghost ml-auto inline-flex items-center gap-2" onClick={() => s.reset()}>
+          <RotateCcw className="size-4" /> Restaurar padrões
+        </button>
+      </div>
+
+      <section className="glass-card p-5">
+        <h2 className="flex items-center gap-2 font-display text-sm uppercase tracking-wide">
+          <Eye className="size-4 text-[color:var(--gold-accent)]" /> Modo Cliente
+        </h2>
+
+        <Toggle
+          label="Manter sempre ativo ao abrir o sistema"
+          desc="Valores e dados sensíveis já iniciam mascarados."
+          checked={s.clientModeOnStartup}
+          onChange={(v) => s.set("clientModeOnStartup", v)}
+        />
+
+        <Toggle
+          label="Religar automaticamente após desativar"
+          desc="Se você desligar o Modo Cliente, ele volta sozinho depois do tempo definido."
+          checked={s.clientModeAutoReenable}
+          onChange={(v) => s.set("clientModeAutoReenable", v)}
+        />
+
+        <div className={`mt-4 rounded-xl border border-[color:var(--border-card)] p-4 transition ${s.clientModeAutoReenable ? "" : "pointer-events-none opacity-40"}`}>
+          <label htmlFor="mv3-delay" className="text-sm font-medium">
+            Tempo até religar: <span className="text-[color:var(--gold-accent)]">{s.clientModeDelay}s</span>
+          </label>
+          <input
+            id="mv3-delay"
+            type="range"
+            min={5}
+            max={120}
+            step={5}
+            value={s.clientModeDelay}
+            onChange={(e) => s.set("clientModeDelay", Number(e.target.value))}
+            className="mt-3 w-full accent-[color:var(--gold-accent)]"
+          />
+          <div className="mt-1 flex justify-between text-[10px] uppercase tracking-wider text-[color:var(--slate-light)]">
+            <span>5s</span><span>120s</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="glass-card mt-5 p-5">
+        <h2 className="flex items-center gap-2 font-display text-sm uppercase tracking-wide">
+          <Presentation className="size-4 text-[color:var(--gold-accent)]" /> Abertura do sistema
+        </h2>
+        <p className="mt-2 text-xs text-[color:var(--slate-light)]">O que acontece quando você abre o sistema.</p>
+        <div className="mt-4 grid gap-2 sm:grid-cols-3">
+          {STARTUP_OPTIONS.map((o) => (
+            <button
+              key={o.value}
+              onClick={() => s.set("startupStage", o.value)}
+              aria-pressed={s.startupStage === o.value}
+              className={`tap rounded-xl border p-3 text-left transition ${
+                s.startupStage === o.value
+                  ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/10"
+                  : "border-[color:var(--border-card)] hover:border-[color:var(--border-glass)]"
+              }`}
+            >
+              <div className="text-sm font-semibold">{o.label}</div>
+              <div className="mt-1 text-[11px] leading-snug text-[color:var(--slate-light)]">{o.desc}</div>
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Toggle({ label, desc, checked, onChange }: { label: string; desc: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="tap mt-4 flex w-full items-center gap-4 rounded-xl border border-[color:var(--border-card)] p-4 text-left transition hover:border-[color:var(--border-glass)]"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{label}</span>
+        <span className="mt-1 block text-[11px] leading-snug text-[color:var(--slate-light)]">{desc}</span>
+      </span>
+      <span
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+          checked ? "bg-[color:var(--gold-accent)]" : "bg-[color:var(--surface-raised)] border border-[color:var(--border-card)]"
+        }`}
+      >
+        <span
+          className="inline-block size-4 rounded-full bg-white shadow transition-transform duration-200"
+          style={{ transform: checked ? "translateX(24px)" : "translateX(4px)" }}
+        />
+      </span>
+    </button>
+  );
+}
