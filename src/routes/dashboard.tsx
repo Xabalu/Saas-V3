@@ -334,36 +334,64 @@ function DashboardPage() {
   );
 }
 
+function KpiSkeleton() {
+  return (
+    <div className="glass-card p-6" aria-hidden="true">
+      <div className="skel skel-text w-28" />
+      <div className="skel mt-3 h-7 w-36" />
+      <div className="skel skel-text mt-5 w-24" />
+    </div>
+  );
+}
+
+function ChartSkeleton() {
+  return (
+    <div className="space-y-3" aria-hidden="true">
+      <div className="skel h-14 w-full" />
+      <div className="skel skel-text w-1/2" />
+    </div>
+  );
+}
+
 function Kpi({
   label,
   value,
   note,
   tone,
   format,
+  tip,
 }: {
   label: string;
   value: number;
   note: string;
   tone: "gold" | "success" | "neutral";
   format?: "brl" | "pct";
+  tip?: string;
 }) {
   const animated = useCountUp(value);
   const text = format === "brl" ? brl(animated) : format === "pct" ? `${animated.toFixed(1)}%` : Math.round(animated).toLocaleString("pt-BR");
   const accent = tone === "gold" ? "var(--gold-accent)" : tone === "success" ? "var(--success)" : "var(--text-main)";
 
   return (
-    <div className="glass-card sheen-top lift-card group p-6">
+    <div
+      className="glass-card sheen-top lift-card tip group p-6"
+      data-tip={tip}
+      tabIndex={0}
+      role="group"
+      aria-label={`${label}: ${text}. ${note}`}
+    >
       <div className="label-micro">{label}</div>
       <div className="num-tabular mt-2 font-display text-[1.75rem] leading-none transition-colors duration-200 group-hover:text-[color:var(--gold-accent)]">
         {text}
       </div>
       <div className="mt-4 flex items-center gap-1.5 text-[11px] font-medium" style={{ color: accent }}>
-        <ArrowUpRight className="size-3.5" />
+        <ArrowUpRight className="icon-slide size-3.5" />
         <span className="text-[color:var(--slate-light)]">{note}</span>
       </div>
     </div>
   );
 }
+
 
 function ModuleCard({
   to,
