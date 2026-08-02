@@ -242,6 +242,23 @@ function ProgressoPage() {
         />
       )}
 
+      {upsellTarget && (
+        <UpsellConvertModal
+          client={upsellTarget}
+          onClose={() => setUpsellTarget(null)}
+          onConfirm={async (mrr) => {
+            await performMove(upsellTarget, "cliente", {
+              revenueType: "recurring",
+              lifecycleStage: "recurring_customer",
+              closedValue: mrr,
+              upsellDueAt: undefined,
+            });
+            setUpsellTarget(null);
+            notify({ title: "Upsell convertido em MRR", description: `${upsellTarget.name} · ${brl(mrr)}/mês`, tone: "success" });
+          }}
+        />
+      )}
+
       {showNew && <NewRecordModal kind={showNew} onClose={() => setShowNew(null)} />}
       {showColumns && <ManageColumnsModal onClose={() => setShowColumns(false)} />}
     </div>
