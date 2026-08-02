@@ -62,9 +62,10 @@ function StagePage() {
     setTemplateId((prev) =>
       prev != null && meetingTemplates.some((t) => t.id === prev)
         ? prev
-        : (meetingTemplates[0]?.id ?? null)
+        : (meetingTemplates.find((t) => t.isDefault)?.id ?? meetingTemplates[0]?.id ?? null)
     );
   }, [meetingTemplates]);
+
 
   const selectedClient = clients.find((c) => c.id === clientId) ?? null;
   const nicheId = selectedClient?.nicheId ?? null;
