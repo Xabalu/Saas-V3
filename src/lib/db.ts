@@ -68,6 +68,12 @@ export interface Slide {
   id: string;
   title: string;
   body: string;
+  /** Índice original (1-based) quando o slide veio de um PDF/PPTX. */
+  index?: number;
+  /** Imagem renderizada (WebP/JPEG em Data URL) quando o slide veio de um arquivo. */
+  imageDataUrl?: string;
+  width?: number;
+  height?: number;
 }
 
 export interface Template {
