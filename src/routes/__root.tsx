@@ -451,7 +451,17 @@ function RootComponent() {
           </main>
         </div>
       </div>
+      {askStage && (
+        <StartupStagePrompt
+          onDecide={(go, remember) => {
+            setAskStage(false);
+            if (remember) settings.set("startupStage", go ? "always" : "never");
+            if (go) router.navigate({ to: "/apresentar" });
+          }}
+        />
+      )}
       </AppDialogsProvider>
+
     </QueryClientProvider>
   );
 }
