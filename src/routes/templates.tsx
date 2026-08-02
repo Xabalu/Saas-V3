@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, Check, MonitorPlay, Play, Pencil, Search, Eye, FileUp, AlertCircle } from "lucide-react";
+import { Plus, Trash2, Check, MonitorPlay, Play, Pencil, Search, Eye, FileUp, AlertCircle, Star } from "lucide-react";
 import { db, type Template, type Niche } from "@/lib/db";
 
 export const Route = createFileRoute("/templates")({
