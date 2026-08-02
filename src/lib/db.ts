@@ -129,12 +129,33 @@ export interface PlanoEscopo {
   isDefault: boolean;
 }
 
+export type PlanoVariant = "google" | "meta" | "absoluto";
+
+/** Plano comercial da Tabela Oficial V3 (editável em "Gerenciar Planos"). */
+export interface PlanoComercial {
+  id?: number;
+  code: string;
+  name: string;
+  subtitle: string;
+  variant: PlanoVariant;
+  multi: boolean;
+  tagline: string;
+  price: number;
+  setup: number;
+  assessoria: number;
+  combustivelGoogle: number;
+  combustivelMeta: number;
+  order: number;
+  isDefault?: boolean;
+}
+
 class MethodDB extends Dexie {
   clients!: Table<Client, number>;
   niches!: Table<Niche, number>;
   templates!: Table<Template, number>;
   pipelineColumns!: Table<PipelineColumn, number>;
   planosEscopos!: Table<PlanoEscopo, number>;
+  planosComerciais!: Table<PlanoComercial, number>;
 
   constructor() {
     super("saas-metodo-v3");
@@ -171,6 +192,20 @@ class MethodDB extends Dexie {
               order: q.order ?? i,
               questionNumber: q.questionNumber ?? i + 1,
             }));
+          });
+      });
+    this.version(3)
+      .stores({
+        planosComerciais: "++id, code, order, isDefault",
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table("clients")
+          .toCollection()
+          .modify((c: any) => {
+            c.revenueType = c.revenueType ?? "recurring";
+            c.lifecycleStage =
+              c.lifecycleStage ?? (c.stage === "cliente" ? "recurring_customer" : "lead");
           });
       });
   }
