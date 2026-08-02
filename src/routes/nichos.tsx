@@ -274,8 +274,8 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
           {tab === "markdown" ? (
             <div className="animate-tab-in mt-4">
               <p className="mb-2 text-xs text-[color:var(--slate-light)]">
-                Use <code className="text-[color:var(--gold-accent)]">#</code> para instruções de sistema e <code className="text-[color:var(--gold-accent)]">##</code> para cada pergunta. O texto abaixo do
-                <code className="text-[color:var(--gold-accent)]"> ##</code> vira o corpo exibido no slide.
+                Separe blocos com <code className="text-[color:var(--gold-accent)]">---</code>, use <code className="text-[color:var(--gold-accent)]">## PERGUNTA n — Título</code> para cada pergunta e blocos com
+                “Instruções do sistema / regras de renderização / idioma / acessibilidade” viram diretrizes. Linhas <code className="text-[color:var(--gold-accent)]">#&nbsp;SLIDE</code> são ignoradas.
               </p>
               <textarea rows={14} className="input-field font-mono !text-xs leading-relaxed" placeholder={MD_PLACEHOLDER} value={md} onChange={(e) => setMd(e.target.value)} />
               <div className="mt-2 flex items-center justify-between">
