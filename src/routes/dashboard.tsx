@@ -110,7 +110,7 @@ function DashboardPage() {
       {/* ===== Grade principal ===== */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Atividades */}
-        <section className="panel-sunken animate-rise flex flex-col overflow-hidden xl:col-span-4">
+        <section className="panel-sunken animate-rise flex flex-col overflow-hidden xl:col-span-4 xl:self-start">
           <div className="flex items-center justify-between border-b border-[color:var(--border-card)] px-6 py-4">
             <h2 className="font-display text-xs uppercase tracking-[0.2em] text-[color:var(--slate-light)]">Atividade Recente</h2>
             <span className="rounded-md bg-[color:var(--gold-accent)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--bg-app)]">LIVE</span>
