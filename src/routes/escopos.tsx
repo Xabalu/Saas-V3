@@ -33,6 +33,48 @@ const STATUS_DOC = ["Tabela Oficial V3", "Proposta em Análise", "Versão Prelim
 
 const DEFAULT_CODE = "PLANO 01";
 
+/** Remove scripts/handlers inline de um HTML colado/importado antes de renderizar. */
+function sanitizeHtml(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
+    .replace(/\son\w+\s*=\s*"[^"]*"/gi, "")
+    .replace(/\son\w+\s*=\s*'[^']*'/gi, "")
+    .replace(/javascript:/gi, "");
+}
+
+/** Substitui os tokens {{campo}} do HTML personalizado pelos dados do plano/cliente. */
+function applyTokens(
+  html: string,
+  ctx: { plano: PlanoComercial; cliente: string; data: string; nivel: string; status: string }
+): string {
+  const { plano: p } = ctx;
+  const map: Record<string, string> = {
+    cliente: ctx.cliente || "—",
+    data: ctx.data,
+    nivel: ctx.nivel,
+    status: ctx.status,
+    codigo: p.code,
+    nome: p.name,
+    subtitulo: p.subtitle,
+    tagline: p.tagline,
+    plataforma: p.variant,
+    multi: p.multi ? "Sim" : "Não",
+    mensalidade: brl(p.price),
+    setup: brl(p.setup),
+    assessoria: brl(p.assessoria),
+    verbaGoogle: brl(p.combustivelGoogle),
+    verbaMeta: brl(p.combustivelMeta),
+    verbaTotal: brl(p.combustivelGoogle + p.combustivelMeta),
+  };
+  return html.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in map ? map[k] : m));
+}
+
+export const HTML_TOKENS = [
+  "cliente", "data", "nivel", "status", "codigo", "nome", "subtitulo", "tagline",
+  "plataforma", "multi", "mensalidade", "setup", "assessoria", "verbaGoogle", "verbaMeta", "verbaTotal",
+];
+
 /* ============================================================
    PÁGINA
    ============================================================ */
