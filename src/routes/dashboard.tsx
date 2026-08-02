@@ -145,43 +145,64 @@ function DashboardPage() {
           </div>
 
           <div className="flex-1 space-y-6 px-6 py-6">
-            {recent.length === 0 && (
-              <div className="py-6 text-center">
-                <div className="font-display text-sm uppercase text-[color:var(--slate-light)]">Nenhum movimento ainda</div>
-                <p className="mx-auto mt-2 max-w-[26ch] text-xs text-[color:var(--slate-light)]">
+            {loading &&
+              [0, 1, 2, 3].map((i) => (
+                <div key={i} className="flex gap-4" aria-hidden="true">
+                  <span className="skel mt-1.5 size-2 shrink-0 rounded-full" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="skel skel-text" style={{ width: `${80 - i * 12}%` }} />
+                    <div className="skel skel-text" style={{ width: "45%" }} />
+                  </div>
+                </div>
+              ))}
+
+            {!loading && recent.length === 0 && (
+              <div className="empty-state animate-fade-in">
+                <div className="font-display text-sm uppercase text-[color:var(--text-main)]">Nenhum movimento ainda</div>
+                <p className="mx-auto max-w-[28ch] text-xs text-[color:var(--slate-light)]">
                   Cadastre o primeiro lead no pipeline e o histórico começa a aparecer aqui.
                 </p>
-                <Link to="/progresso" className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[color:var(--gold-accent)] hover:underline">
-                  Abrir pipeline <ArrowRight className="size-3.5" />
+                <Link
+                  to="/progresso"
+                  className="tap group mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[color:var(--gold-accent)] hover:underline"
+                >
+                  Abrir pipeline <ArrowRight className="icon-slide size-3.5" />
                 </Link>
               </div>
             )}
 
-            {recent.map((c, i) => (
-              <div key={c.id} className="flex gap-4">
-                <span
-                  className="mt-1.5 size-2 shrink-0 rounded-full"
-                  style={
-                    i === 0
-                      ? { background: "var(--gold-accent)", boxShadow: "0 0 10px var(--gold-accent)" }
-                      : { background: "var(--navy-deep)", border: "1px solid var(--border-card)" }
-                  }
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm">
-                    <span className={i === 0 ? "" : "text-[color:var(--text-main)]/70"}>{c.name}</span>
-                    {c.stage === "cliente" ? " — contrato ativo" : " — em negociação"}
-                    {nicheName(c.nicheId) && <span className="text-[color:var(--gold-accent)]"> · {nicheName(c.nicheId)}</span>}
-                  </div>
-                  <div className="mt-1 flex items-center gap-2 text-[11px] text-[color:var(--slate-light)]">
-                    <span className="num-tabular">{brl(c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0)}</span>
-                    <span>·</span>
-                    <span>{new Date(c.updatedAt).toLocaleDateString("pt-BR")}</span>
+            {!loading &&
+              recent.map((c, i) => (
+                <div
+                  key={c.id}
+                  className="tip tip-below -mx-2 flex gap-4 rounded-lg px-2 py-1 transition-colors duration-200 hover:bg-[color:var(--surface-raised)]"
+                  data-tip={`Atualizado em ${new Date(c.updatedAt).toLocaleString("pt-BR")}`}
+                  tabIndex={0}
+                >
+                  <span
+                    className="mt-1.5 size-2 shrink-0 rounded-full"
+                    style={
+                      i === 0
+                        ? { background: "var(--gold-accent)", boxShadow: "0 0 10px var(--gold-accent)" }
+                        : { background: "var(--navy-deep)", border: "1px solid var(--border-card)" }
+                    }
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm">
+                      <span className={i === 0 ? "" : "text-[color:var(--text-main)]/80"}>{c.name}</span>
+                      {c.stage === "cliente" ? " — contrato ativo" : " — em negociação"}
+                      {nicheName(c.nicheId) && <span className="text-[color:var(--gold-accent)]"> · {nicheName(c.nicheId)}</span>}
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 text-[11px] text-[color:var(--slate-light)]">
+                      <span className="num-tabular">{brl(c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0)}</span>
+                      <span>·</span>
+                      <span>{new Date(c.updatedAt).toLocaleDateString("pt-BR")}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))}
           </div>
+
 
           <Link
             to="/clientes"
