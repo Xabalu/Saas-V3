@@ -220,18 +220,30 @@ function DashboardPage() {
             title="Pipeline Comercial"
             desc="Kanban de 8 estágios com reuniões RN1 e RN2 e trilha de auditoria."
           >
-            <div className="space-y-3">
-              <div className="h-1.5 overflow-hidden rounded-full bg-[color:var(--bg-app)]">
+            {loading ? (
+              <ChartSkeleton />
+            ) : clients.length === 0 ? (
+              <div className="empty-state">
+                <span className="label-micro">Pipeline vazio</span>
+                <span className="text-xs text-[color:var(--slate-light)]">Cadastre o primeiro lead para ver a conversão.</span>
+              </div>
+            ) : (
+              <div className="space-y-3">
                 <div
-                  className="animate-bar-grow h-full rounded-full bg-[color:var(--gold-accent)]"
-                  style={{ width: `${Math.max(4, Math.min(100, conversao))}%` }}
-                />
+                  className="tip h-1.5 overflow-hidden rounded-full bg-[color:var(--bg-app)]"
+                  data-tip={`${ativos.length} fechados de ${clients.length} registros`}
+                >
+                  <div
+                    className="animate-bar-grow chart-bar h-full rounded-full bg-[color:var(--gold-accent)]"
+                    style={{ width: `${Math.max(4, Math.min(100, conversao))}%` }}
+                  />
+                </div>
+                <div className="flex justify-between label-micro">
+                  <span>{clients.length} registros</span>
+                  <span>{conversao.toFixed(1)}% fechados</span>
+                </div>
               </div>
-              <div className="flex justify-between label-micro">
-                <span>{clients.length} registros</span>
-                <span>{conversao.toFixed(1)}% fechados</span>
-              </div>
-            </div>
+            )}
           </ModuleCard>
 
           <ModuleCard
@@ -240,20 +252,33 @@ function DashboardPage() {
             title="Banco de Nichos"
             desc="Roteiros e perguntas de qualificação organizados por segmento."
           >
-            <div className="flex h-14 items-end gap-1.5">
-              {[42, 100, 61, 34, 78, 52].map((h, i) => (
-                <div
-                  key={i}
-                  className="animate-column-grow flex-1 rounded-t-sm"
-                  style={{
-                    height: `${h}%`,
-                    background: i === 1 ? "var(--gold-accent)" : "var(--navy-deep)",
-                    animationDelay: `${i * 60}ms`,
-                  }}
-                />
-              ))}
-            </div>
-            <div className="mt-3 label-micro">{niches.length} nichos mapeados</div>
+            {loading ? (
+              <ChartSkeleton />
+            ) : niches.length === 0 ? (
+              <div className="empty-state">
+                <span className="label-micro">Nenhum nicho</span>
+                <span className="text-xs text-[color:var(--slate-light)]">Cadastre segmentos para montar seus roteiros.</span>
+              </div>
+            ) : (
+              <>
+                <div className="flex h-14 items-end gap-1.5">
+                  {niches.slice(0, 6).map((n, i) => (
+                    <div
+                      key={n.id ?? i}
+                      className="animate-column-grow chart-col tip flex-1 rounded-t-sm"
+                      data-tip={n.name}
+                      tabIndex={0}
+                      style={{
+                        height: `${34 + ((i * 37) % 66)}%`,
+                        background: i === 0 ? "var(--gold-accent)" : "var(--navy-deep)",
+                        animationDelay: `${i * 60}ms`,
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="mt-3 label-micro">{niches.length} nichos mapeados</div>
+              </>
+            )}
           </ModuleCard>
 
           <ModuleCard
@@ -262,8 +287,24 @@ function DashboardPage() {
             title="Biblioteca de Templates"
             desc="Slides das apresentações comerciais em modo ao vivo."
           >
-            <div className="num-tabular font-display text-3xl">{templates.length}</div>
-            <div className="mt-1 label-micro">apresentações prontas</div>
+            {loading ? (
+              <div className="space-y-2">
+                <div className="skel h-9 w-24" />
+                <div className="skel skel-text w-32" />
+              </div>
+            ) : templates.length === 0 ? (
+              <div className="empty-state">
+                <span className="label-micro">Sem apresentações</span>
+                <span className="text-xs text-[color:var(--slate-light)]">Crie o primeiro template comercial.</span>
+              </div>
+            ) : (
+              <>
+                <div className="num-tabular font-display text-3xl transition-colors duration-200 group-hover:text-[color:var(--gold-accent)]">
+                  {templates.length}
+                </div>
+                <div className="mt-1 label-micro">apresentações prontas</div>
+              </>
+            )}
           </ModuleCard>
 
           <ModuleCard
@@ -272,10 +313,22 @@ function DashboardPage() {
             title="Gerador de Escopos V3"
             desc="Planos comerciais, mesa de ROI e documento A4 pronto para PDF."
           >
-            <div className="num-tabular font-display text-3xl">{brl(pipelineEstimado)}</div>
-            <div className="mt-1 label-micro">em propostas circulando</div>
+            {loading ? (
+              <div className="space-y-2">
+                <div className="skel h-9 w-40" />
+                <div className="skel skel-text w-32" />
+              </div>
+            ) : (
+              <>
+                <div className="num-tabular font-display text-3xl transition-colors duration-200 group-hover:text-[color:var(--gold-accent)]">
+                  {brl(pipelineEstimado)}
+                </div>
+                <div className="mt-1 label-micro">em propostas circulando</div>
+              </>
+            )}
           </ModuleCard>
         </div>
+
       </div>
     </div>
   );
