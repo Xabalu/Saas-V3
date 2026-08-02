@@ -80,10 +80,15 @@ export interface Template {
   id?: number;
   type: "RN1" | "RN2";
   name: string;
+  /** Nome original do arquivo importado (PDF/PPTX). */
+  sourceFileName?: string;
+  /** Template pré-selecionado no Modo Palco para este tipo de reunião. */
+  isDefault?: boolean;
   slides: Slide[];
   questionInsertAfterSlide: number;
   createdAt: number;
 }
+
 
 export interface PipelineColumn {
   id?: number;
