@@ -9,14 +9,16 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragOverEvent,
   type DragStartEvent,
   useDroppable,
 } from "@dnd-kit/core";
 import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronLeft, ChevronRight, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight } from "lucide-react";
 
 import { db, ensureSeed, type Client, type StageKey } from "@/lib/db";
+import { useDialogs } from "@/components/app-dialogs";
 import { useOperatorStore } from "@/lib/stores/operator-store";
 import { brl, parseBRLInput } from "@/lib/utils/currency";
 import { maskCpfCnpj, maskWhatsapp } from "@/lib/utils/mask";
@@ -32,6 +34,9 @@ export const Route = createFileRoute("/progresso")({
   }),
   component: ProgressoPage,
 });
+
+/** SLA padrão (em dias) para trabalhar o upsell de um cliente transacional. */
+const UPSELL_SLA_DAYS = 7;
 
 type DeltaRequirement = { field: keyof Client; label: string; type: "text" | "number" | "cpf-cnpj" | "textarea" | "niche" }[];
 
@@ -59,6 +64,7 @@ function ProgressoPage() {
   const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
   const operator = useOperatorStore((s) => s.operator);
   const navigate = useNavigate();
+  const { confirm, notify } = useDialogs();
 
   useEffect(() => { ensureSeed(); }, []);
 
@@ -68,6 +74,9 @@ function ProgressoPage() {
   const [pendingMove, setPendingMove] = useState<{ client: Client; toStage: StageKey } | null>(null);
   const [showNew, setShowNew] = useState<"lead" | "cliente" | null>(null);
   const [showColumns, setShowColumns] = useState(false);
+  const [overStage, setOverStage] = useState<StageKey | null>(null);
+  const [landedId, setLandedId] = useState<number | null>(null);
+  const [upsellTarget, setUpsellTarget] = useState<Client | null>(null);
 
   const grouped = useMemo(() => {
     const map = new Map<StageKey, Client[]>();
@@ -96,6 +105,8 @@ function ProgressoPage() {
       { at: Date.now(), operator, action: "move", from: client.stage, to: toStage, delta },
     ];
     await db.clients.update(client.id!, { ...patch, history });
+    setLandedId(client.id!);
+    window.setTimeout(() => setLandedId((cur) => (cur === client.id! ? null : cur)), 900);
   };
 
   const onDragStart = (e: DragStartEvent) => {
