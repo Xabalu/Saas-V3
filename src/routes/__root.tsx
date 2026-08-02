@@ -183,15 +183,17 @@ function SidebarSection({ label, collapsed }: { label: string; collapsed: boolea
 
 function SidebarGroup({ items, collapsed }: { items: readonly { to: string; label: string; icon: any; badge?: string }[]; collapsed: boolean }) {
   return (
-    <div className="space-y-1">
+    <ul className="space-y-1" role="list">
       {items.map(({ to, label, icon: Icon, badge }) => (
+        <li key={to}>
         <Link
-          key={to}
           to={to}
-          title={collapsed ? label : undefined}
-          className={`mv3-nav-item group flex items-center gap-3 rounded-xl text-sm font-medium text-[color:var(--slate-light)] ${collapsed ? "justify-center px-2 py-3" : "px-3 py-2.5"}`}
-          activeProps={{ className: "active" }}
+          aria-label={collapsed ? label : undefined}
+          data-tip={collapsed ? label : undefined}
+          className={`mv3-nav-item group flex items-center gap-3 rounded-xl text-sm font-medium text-[color:var(--slate-light)] ${collapsed ? "justify-center px-2 py-3 tip" : "px-3 py-2.5"}`}
+          activeProps={{ className: "active", "aria-current": "page" }}
         >
+
           <Icon className="mv3-nav-icon size-[18px] shrink-0" />
           {!collapsed && (
             <>
