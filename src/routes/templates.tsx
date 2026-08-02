@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Trash2, Check, MonitorPlay, Play, Pencil, Search, Eye, FileUp, AlertCircle } from "lucide-react";
+import { Plus, Trash2, Check, MonitorPlay, Play, Pencil, Search, Eye, FileUp, AlertCircle, Star } from "lucide-react";
 import { db, type Template, type Niche } from "@/lib/db";
 
 export const Route = createFileRoute("/templates")({
@@ -37,6 +37,20 @@ function TemplatesPage() {
     if (created) setEditing(created);
   };
 
+  const setDefaultTpl = async (t: Template) => {
+    const next = !t.isDefault;
+    await db.transaction("rw", db.templates, async () => {
+      if (next) {
+        const sameType = await db.templates.where("type").equals(t.type).toArray();
+        await Promise.all(
+          sameType.filter((x) => x.isDefault && x.id !== t.id).map((x) => db.templates.update(x.id!, { isDefault: false }))
+        );
+      }
+      await db.templates.update(t.id!, { isDefault: next });
+    });
+  };
+
+
   return (
     <div className="mx-auto max-w-[1400px] p-4 md:p-6">
       <div className="glass-card mb-6 flex flex-wrap items-start justify-between gap-4 p-6">
@@ -62,15 +76,35 @@ function TemplatesPage() {
               <div className="grid size-10 place-items-center rounded-lg bg-[#8b5cf6]/15 text-[#a78bfa]">
                 <MonitorPlay className="size-5" />
               </div>
-              <div className="flex gap-1 opacity-0 transition group-hover:opacity-100">
-                <Link to="/apresentacao/$id" params={{ id: String(t.id) }} className="grid size-8 place-items-center rounded-md border border-[color:var(--info)]/40 bg-[color:var(--info)]/10 text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20" aria-label="Preview"><Eye className="size-3.5" /></Link>
-                <button onClick={() => setEditing(t)} className="grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--text-main)] transition hover:bg-[color:var(--navy-deep)]" aria-label="Editar"><Pencil className="size-3.5" /></button>
-                <button onClick={async () => { if (confirm("Excluir template?")) await db.templates.delete(t.id!); }} className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20" aria-label="Excluir"><Trash2 className="size-3.5" /></button>
+              <div className="flex gap-1">
+                <button
+                  onClick={() => setDefaultTpl(t)}
+                  title={t.isDefault ? `Template padrão de ${t.type}` : `Definir como padrão de ${t.type}`}
+                  aria-pressed={!!t.isDefault}
+                  aria-label={t.isDefault ? "Template padrão" : "Definir como padrão"}
+                  className={`grid size-8 place-items-center rounded-md border transition ${
+                    t.isDefault
+                      ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/15 text-[color:var(--gold-accent)]"
+                      : "border-[color:var(--border-card)] text-[color:var(--slate-light)] opacity-0 group-hover:opacity-100 hover:text-[color:var(--gold-accent)]"
+                  }`}
+                >
+                  <Star className={`size-3.5 ${t.isDefault ? "fill-current" : ""}`} />
+                </button>
+                <div className="flex gap-1 opacity-0 transition group-hover:opacity-100">
+                  <Link to="/apresentacao/$id" params={{ id: String(t.id) }} className="grid size-8 place-items-center rounded-md border border-[color:var(--info)]/40 bg-[color:var(--info)]/10 text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20" aria-label="Preview"><Eye className="size-3.5" /></Link>
+                  <button onClick={() => setEditing(t)} className="grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--text-main)] transition hover:bg-[color:var(--navy-deep)]" aria-label="Editar"><Pencil className="size-3.5" /></button>
+                  <button onClick={async () => { if (confirm("Excluir template?")) await db.templates.delete(t.id!); }} className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20" aria-label="Excluir"><Trash2 className="size-3.5" /></button>
+                </div>
               </div>
             </div>
-            <div className="text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">{t.type}</div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">{t.type}</span>
+              {t.isDefault && <span className="rounded-full border border-[color:var(--gold-accent)]/40 bg-[color:var(--gold-accent)]/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Padrão</span>}
+            </div>
             <h3 className="mt-1 font-display text-base font-bold leading-tight">{t.name}</h3>
-            <p className="mt-1 text-xs text-[color:var(--slate-light)]">Nicho Vinculado: <span className="font-semibold text-[color:var(--text-main)]">Geral</span></p>
+            <p className="mt-1 truncate text-xs text-[color:var(--slate-light)]" title={t.sourceFileName ?? undefined}>
+              {t.sourceFileName ? <>Arquivo: <span className="font-semibold text-[color:var(--text-main)]">{t.sourceFileName}</span></> : "Sem arquivo importado"}
+            </p>
             <div className="mt-4 flex items-center justify-between border-t border-[color:var(--border-card)] pt-3">
               <span className="text-xs text-[color:var(--gold-accent)]">📚 {t.slides.length} Slides</span>
               <Link to="/apresentacao/$id" params={{ id: String(t.id) }} className="inline-flex items-center gap-1.5 rounded-md border border-[color:var(--info)]/50 bg-[color:var(--info)]/10 px-3 py-1.5 text-xs font-semibold text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20">
@@ -79,6 +113,7 @@ function TemplatesPage() {
             </div>
           </div>
         ))}
+
         {filtered.length === 0 && (
           <div className="glass-card col-span-full p-10 text-center text-sm text-[color:var(--slate-light)]">Nenhum template encontrado.</div>
         )}
@@ -95,7 +130,19 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
   const [err, setErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const save = async () => { await db.templates.update(template.id!, t as any); onClose(); };
+  const save = async () => {
+    await db.transaction("rw", db.templates, async () => {
+      if (t.isDefault) {
+        const sameType = await db.templates.where("type").equals(t.type).toArray();
+        await Promise.all(
+          sameType.filter((x) => x.isDefault && x.id !== template.id).map((x) => db.templates.update(x.id!, { isDefault: false }))
+        );
+      }
+      await db.templates.update(template.id!, t as any);
+    });
+    onClose();
+  };
+
   const addSlide = () => setT((p) => ({ ...p, slides: [...p.slides, { id: crypto.randomUUID(), title: "Novo slide", body: "", index: p.slides.length + 1 }] }));
 
   const onFile = async (file?: File | null) => {
@@ -106,7 +153,15 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
       const { parsePresentationFile } = await import("@/lib/parsers/pptx");
       const slides = await parsePresentationFile(file, (done, total) => setBusy({ done, total }));
       if (!slides.length) throw new Error("Nenhum slide encontrado no arquivo.");
-      setT((p) => ({ ...p, slides, questionInsertAfterSlide: Math.min(p.questionInsertAfterSlide, slides.length) }));
+      const baseName = file.name.replace(/\.[^.]+$/, "").trim();
+      setT((p) => ({
+        ...p,
+        slides,
+        sourceFileName: file.name,
+        name: !p.name.trim() || /^Novo Template (RN1|RN2)$/.test(p.name.trim()) ? baseName || p.name : p.name,
+        questionInsertAfterSlide: Math.min(p.questionInsertAfterSlide, slides.length),
+      }));
+
     } catch (e: any) {
       setErr(e?.message ?? "Não foi possível processar o arquivo.");
     } finally {
@@ -135,7 +190,11 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
             <div className="md:col-span-2">
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">Nome</label>
               <input className="input-field" value={t.name} onChange={(e) => setT({ ...t, name: e.target.value })} />
+              <p className="mt-1 truncate text-[10px] text-[color:var(--slate-light)]">
+                {t.sourceFileName ? `Arquivo original: ${t.sourceFileName}` : "Nenhum arquivo importado ainda."}
+              </p>
             </div>
+
             <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">Tipo</label>
               <select className="input-field" value={t.type} onChange={(e) => setT({ ...t, type: e.target.value as "RN1" | "RN2" })}>
@@ -156,6 +215,21 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
               <p className="mt-1 text-[10px] text-[color:var(--slate-light)]">Escolha a posição para as perguntas de nicho.</p>
             </div>
           </div>
+
+          <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-lg border border-[color:var(--border-card)] p-3">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-[color:var(--gold-accent)]"
+              checked={!!t.isDefault}
+              onChange={(e) => setT({ ...t, isDefault: e.target.checked })}
+            />
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5 text-sm font-semibold"><Star className="size-3.5 text-[color:var(--gold-accent)]" /> Template padrão de {t.type}</span>
+              <span className="mt-0.5 block text-[11px] text-[color:var(--slate-light)]">Vem pré-selecionado no Modo Palco para esta reunião. Só um template pode ser padrão por tipo.</span>
+            </span>
+          </label>
+
+
 
           <div className="mt-5 rounded-lg border border-dashed border-[color:var(--border-card)] p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
