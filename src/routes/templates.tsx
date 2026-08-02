@@ -37,6 +37,20 @@ function TemplatesPage() {
     if (created) setEditing(created);
   };
 
+  const setDefaultTpl = async (t: Template) => {
+    const next = !t.isDefault;
+    await db.transaction("rw", db.templates, async () => {
+      if (next) {
+        const sameType = await db.templates.where("type").equals(t.type).toArray();
+        await Promise.all(
+          sameType.filter((x) => x.isDefault && x.id !== t.id).map((x) => db.templates.update(x.id!, { isDefault: false }))
+        );
+      }
+      await db.templates.update(t.id!, { isDefault: next });
+    });
+  };
+
+
   return (
     <div className="mx-auto max-w-[1400px] p-4 md:p-6">
       <div className="glass-card mb-6 flex flex-wrap items-start justify-between gap-4 p-6">
