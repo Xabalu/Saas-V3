@@ -204,6 +204,21 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
             </div>
           </div>
 
+          <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-lg border border-[color:var(--border-card)] p-3">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-[color:var(--gold-accent)]"
+              checked={!!t.isDefault}
+              onChange={(e) => setT({ ...t, isDefault: e.target.checked })}
+            />
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5 text-sm font-semibold"><Star className="size-3.5 text-[color:var(--gold-accent)]" /> Template padrão de {t.type}</span>
+              <span className="mt-0.5 block text-[11px] text-[color:var(--slate-light)]">Vem pré-selecionado no Modo Palco para esta reunião. Só um template pode ser padrão por tipo.</span>
+            </span>
+          </label>
+
+
+
           <div className="mt-5 rounded-lg border border-dashed border-[color:var(--border-card)] p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
