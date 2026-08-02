@@ -15,9 +15,9 @@ import {
 } from "@dnd-kit/core";
 import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronLeft, ChevronRight, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight } from "lucide-react";
 
-import { db, ensureSeed, type Client, type StageKey, type RevenueType } from "@/lib/db";
+import { db, ensureSeed, DEFAULT_COLUMNS, type Client, type StageKey, type RevenueType } from "@/lib/db";
 import { useDialogs } from "@/components/app-dialogs";
 import { useOperatorStore } from "@/lib/stores/operator-store";
 import { brl, parseBRLInput } from "@/lib/utils/currency";
@@ -876,19 +876,63 @@ function CurrencyInput({ value, onChange }: { value: number | undefined; onChang
 
 function ManageColumnsModal({ onClose }: { onClose: () => void }) {
   const columns = useLiveQuery(() => db.pipelineColumns.orderBy("order").toArray(), []) ?? [];
+
+  const move = async (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= columns.length) return;
+    const list = columns.slice();
+    const [item] = list.splice(index, 1);
+    list.splice(target, 0, item);
+    await db.transaction("rw", db.pipelineColumns, async () => {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].order !== i) await db.pipelineColumns.update(list[i].id!, { order: i });
+      }
+    });
+  };
+
+  const reset = async () => {
+    await db.transaction("rw", db.pipelineColumns, async () => {
+      for (const c of columns) {
+        const def = DEFAULT_COLUMNS.findIndex((d: { key: StageKey }) => d.key === c.key);
+        if (def >= 0 && c.order !== def) await db.pipelineColumns.update(c.id!, { order: def });
+      }
+    });
+  };
+
   return (
-    <Modal title="Gerenciar Colunas" onClose={onClose} wide>
+    <Modal title="Gerenciar Colunas" subtitle="Reordene as etapas do funil e ajuste nome e cor de cada coluna." onClose={onClose} wide>
       <div className="space-y-2">
-        {columns.map((c) => (
+        {columns.map((c, i) => (
           <div key={c.id} className="flex items-center gap-2 rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-2">
-            <input type="color" value={c.color} onChange={(e) => db.pipelineColumns.update(c.id!, { color: e.target.value })} className="h-8 w-10 cursor-pointer rounded" />
-            <input className="input-field" value={c.label} onChange={(e) => db.pipelineColumns.update(c.id!, { label: e.target.value })} />
-            <span className="text-[10px] uppercase tracking-wider text-[color:var(--slate-light)]">#{c.order + 1}</span>
+            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-[color:var(--surface-raised)] font-display text-[11px] text-[color:var(--slate-light)]">{i + 1}</span>
+            <input type="color" value={c.color} onChange={(e) => db.pipelineColumns.update(c.id!, { color: e.target.value })} className="h-8 w-10 cursor-pointer rounded" aria-label={`Cor da coluna ${c.label}`} />
+            <input className="input-field" value={c.label} onChange={(e) => db.pipelineColumns.update(c.id!, { label: e.target.value })} aria-label={`Nome da coluna ${c.label}`} />
+            <div className="flex shrink-0 flex-col gap-0.5">
+              <button
+                onClick={() => move(i, -1)}
+                disabled={i === 0}
+                aria-label={`Mover ${c.label} para a esquerda`}
+                className="tap grid size-6 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:border-[color:var(--gold-accent)] hover:text-[color:var(--gold-accent)] disabled:opacity-25"
+              >
+                <ChevronUp className="size-3.5" />
+              </button>
+              <button
+                onClick={() => move(i, 1)}
+                disabled={i === columns.length - 1}
+                aria-label={`Mover ${c.label} para a direita`}
+                className="tap grid size-6 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:border-[color:var(--gold-accent)] hover:text-[color:var(--gold-accent)] disabled:opacity-25"
+              >
+                <ChevronDown className="size-3.5" />
+              </button>
+            </div>
           </div>
         ))}
       </div>
-      <p className="mt-3 text-xs text-[color:var(--slate-light)]">Colunas do sistema não podem ser removidas para preservar a integridade do funil.</p>
-      <div className="mt-4 flex justify-end"><button className="btn-gold" onClick={onClose}>Fechar</button></div>
+      <p className="mt-3 text-xs text-[color:var(--slate-light)]">A ordem acima é a ordem das colunas no funil (da esquerda para a direita). Colunas do sistema não podem ser removidas.</p>
+      <div className="mt-4 flex justify-between gap-2">
+        <button className="btn-ghost" onClick={reset}>Restaurar ordem padrão</button>
+        <button className="btn-gold" onClick={onClose}>Fechar</button>
+      </div>
     </Modal>
   );
 }

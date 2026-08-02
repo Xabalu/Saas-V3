@@ -24,13 +24,15 @@ import {
   Presentation,
   Eye,
   EyeOff,
+  Settings,
 } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { useThemeStore } from "../lib/stores/theme-store";
 import { useOperatorStore } from "../lib/stores/operator-store";
-import { usePrivacyStore } from "../lib/stores/privacy-store";
+import { usePrivacyStore, configureAutoReenable } from "../lib/stores/privacy-store";
+import { useSettingsStore } from "../lib/stores/settings-store";
 import { ensureSeed } from "../lib/db";
 import { AppDialogsProvider } from "../components/app-dialogs";
 
@@ -115,6 +117,7 @@ const NAV_INTERNO = [
   { to: "/nichos", label: "Nichos V3", icon: BookOpen },
   { to: "/templates", label: "Templates V3", icon: MonitorPlay },
 ] as const;
+const NAV_SISTEMA = [{ to: "/configuracoes", label: "Configurações", icon: Settings }] as const;
 
 const ROUTE_TITLES: Record<string, string> = {
   "/dashboard": "Dashboard",
@@ -123,6 +126,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/nichos": "Banco de Nichos",
   "/templates": "Biblioteca de Templates",
   "/clientes": "Base de Clientes",
+  "/configuracoes": "Configurações",
 };
 
 function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
@@ -153,6 +157,8 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
         <SidebarGroup items={NAV_EXTERNO} collapsed={collapsed} />
         <SidebarSection label="Fluxo Interno" collapsed={collapsed} />
         <SidebarGroup items={NAV_INTERNO} collapsed={collapsed} />
+        <SidebarSection label="Sistema" collapsed={collapsed} />
+        <SidebarGroup items={NAV_SISTEMA} collapsed={collapsed} />
       </nav>
 
       {!collapsed && (
@@ -224,6 +230,7 @@ function SidebarGroup({ items, collapsed }: { items: readonly { to: string; labe
 function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const { theme, toggle } = useThemeStore();
   const privacy = usePrivacyStore((s) => s.privacy);
+  const countdown = usePrivacyStore((s) => s.countdown);
   const togglePrivacy = usePrivacyStore((s) => s.toggle);
   const operator = useOperatorStore((s) => s.operator);
   const operators = useOperatorStore((s) => s.operators);
@@ -263,7 +270,7 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         <button
           onClick={togglePrivacy}
           aria-pressed={privacy}
-          className={`tap tip tip-below grid size-9 place-items-center rounded-md border transition-colors ${
+          className={`tap tip tip-below relative grid size-9 place-items-center rounded-md border transition-colors ${
             privacy
               ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/15 text-[color:var(--gold-accent)]"
               : "border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
@@ -272,6 +279,11 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
           data-tip={privacy ? "Modo Cliente ativo (Ctrl+Shift+P)" : "Modo Cliente (Ctrl+Shift+P)"}
         >
           {privacy ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          {!privacy && countdown > 0 && (
+            <span className="absolute -bottom-1 -right-1 grid min-w-[16px] place-items-center rounded-full bg-[color:var(--gold-accent)] px-1 text-[9px] font-bold text-[#0d0d0f]">
+              {countdown}
+            </span>
+          )}
         </button>
         <button
           onClick={toggle}
@@ -281,6 +293,15 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         >
           <span className="icon-spin-hover inline-block">{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</span>
         </button>
+        <Link
+          to="/configuracoes"
+          className="tap tip tip-below grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
+          aria-label="Configurações"
+          data-tip="Configurações"
+          activeProps={{ className: "!border-[color:var(--gold-accent)] !text-[color:var(--gold-accent)]" }}
+        >
+          <span className="icon-spin-hover inline-block"><Settings className="size-4" /></span>
+        </Link>
 
       </div>
 
@@ -319,9 +340,34 @@ function RootComponent() {
   // Rotas de palco: sem sidebar, sem breadcrumb, sem nada do CRM.
   const isStage = pathname.startsWith("/apresentacao");
 
+  const settings = useSettingsStore();
+  const router = useRouter();
+  const [askStage, setAskStage] = useState(false);
+
   useEffect(() => {
     initPrivacy();
+    settings.init();
   }, [initPrivacy]);
+
+  // Mantém o religamento automático do Modo Cliente sincronizado com as Configurações.
+  useEffect(() => {
+    configureAutoReenable(settings.clientModeAutoReenable, settings.clientModeDelay);
+  }, [settings.clientModeAutoReenable, settings.clientModeDelay]);
+
+  // Comportamento de abertura: Modo Cliente ligado + preferência de Modo Palco.
+  useEffect(() => {
+    if (!settings.loaded) return;
+    let done = false;
+    try {
+      done = sessionStorage.getItem("mv3-startup") === "1";
+      sessionStorage.setItem("mv3-startup", "1");
+    } catch {}
+    if (done) return;
+    if (settings.clientModeOnStartup) usePrivacyStore.getState().setPrivacy(true);
+    if (settings.startupStage === "always") router.navigate({ to: "/apresentar" });
+    else if (settings.startupStage === "ask") setAskStage(true);
+  }, [settings.loaded]);
+
 
   // Atalho global do Modo Cliente
   useEffect(() => {
@@ -405,7 +451,50 @@ function RootComponent() {
           </main>
         </div>
       </div>
+      {askStage && (
+        <StartupStagePrompt
+          onDecide={(go, remember) => {
+            setAskStage(false);
+            if (remember) settings.set("startupStage", go ? "always" : "never");
+            if (go) router.navigate({ to: "/apresentar" });
+          }}
+        />
+      )}
       </AppDialogsProvider>
+
     </QueryClientProvider>
+  );
+}
+
+function StartupStagePrompt({ onDecide }: { onDecide: (go: boolean, remember: boolean) => void }) {
+  const [remember, setRemember] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onDecide(false, false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onDecide]);
+
+  return (
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-[color:var(--modal-backdrop)] p-4 animate-fade-in-soft" role="dialog" aria-modal="true" aria-labelledby="mv3-startup-title">
+      <div className="glass-card w-full max-w-[440px] p-6">
+        <span className="grid size-11 place-items-center rounded-xl border border-[color:var(--border-glass)] bg-[color:var(--gold-accent)]/12 text-[color:var(--gold-accent)]">
+          <Presentation className="size-5" />
+        </span>
+        <h2 id="mv3-startup-title" className="mt-4 font-display text-lg uppercase leading-tight">Abrir no Modo Palco?</h2>
+        <p className="mt-2 text-sm text-[color:var(--slate-light)]">
+          Você tem reunião agora? Podemos abrir direto no ambiente de apresentação, sem expor valores nem outros clientes.
+        </p>
+        <label className="mt-4 flex items-center gap-2 text-xs text-[color:var(--slate-light)]">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-[color:var(--gold-accent)]" />
+          Lembrar minha escolha (pode mudar em Configurações)
+        </label>
+        <div className="mt-5 flex justify-end gap-2">
+          <button className="btn-ghost" onClick={() => onDecide(false, remember)}>Continuar no sistema</button>
+          <button className="btn-gold inline-flex items-center gap-2" onClick={() => onDecide(true, remember)}>
+            <Presentation className="size-4" /> Ir ao Modo Palco
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
