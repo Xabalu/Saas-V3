@@ -8,23 +8,25 @@
    SaaS Método V3 — Design tokens (Dark default + Light theme)
    ============================================================ */
 :root {
-  --bg-app: #070c17;
-  --navy-surface: #0f172a;
-  --navy-deep: #1e293b;
-  --border-card: rgba(255, 255, 255, 0.1);
-  --border-glass: rgba(197, 168, 128, 0.25);
-  --modal-backdrop: rgba(0, 0, 0, 0.72);
-  --gold-accent: #c5a880;
-  --gold-accent-hover: #d4bb92;
-  --text-main: #f8fafc;
-  --slate-light: #94a3b8;
-  --success: #10b981;
-  --danger: #ef4444;
-  --warning: #f59e0b;
-  --info: #3b82f6;
-  --radius: 0.75rem;
-  --shadow-card: 0 8px 24px -12px rgba(0, 0, 0, 0.6);
-  --shadow-gold: 0 8px 32px -8px rgba(197, 168, 128, 0.35);
+  --bg-app: #08080a;
+  --navy-surface: #131316;
+  --navy-deep: #1c1c21;
+  --surface-raised: #1a1a1e;
+  --border-card: rgba(255, 255, 255, 0.07);
+  --border-glass: rgba(224, 169, 74, 0.28);
+  --modal-backdrop: rgba(5, 5, 6, 0.78);
+  --gold-accent: #e0a94a;
+  --gold-accent-hover: #f2c274;
+  --text-main: #f4f2ee;
+  --slate-light: #97918a;
+  --success: #4ade80;
+  --danger: #f87171;
+  --warning: #e0a94a;
+  --info: #7dd3fc;
+  --radius: 1rem;
+  --shadow-card: 0 1px 0 0 rgba(255, 255, 255, 0.04) inset, 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+  --shadow-gold: 0 18px 44px -20px rgba(224, 168, 74, 0.45);
+
 
   /* ===== Animation tokens (padronizados) ===== */
   --dur-instant: 80ms;
