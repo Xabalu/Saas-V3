@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useMemo, useState } from "react";
-import { Printer, RotateCcw, Settings2, FileText, User2, Calendar, ShieldCheck, ClipboardList, Layers, Plus, Trash2, Star, X, Check, RefreshCw } from "lucide-react";
+import { Printer, RotateCcw, Settings2, FileText, User2, Calendar, ShieldCheck, ClipboardList, Layers, Plus, Trash2, Star, X, Check, RefreshCw, ArrowUp, ArrowDown, Copy, Code2, Upload, Eraser } from "lucide-react";
 import { z } from "zod";
 import { db, ensureSeed, DEFAULT_PLANOS_V3, type PlanoComercial, type PlanoVariant } from "@/lib/db";
 import { useDialogs } from "@/components/app-dialogs";
@@ -32,6 +32,48 @@ const NIVEIS_ACESSO = ["Restrito / Corporativo", "Confidencial", "Público"] as 
 const STATUS_DOC = ["Tabela Oficial V3", "Proposta em Análise", "Versão Preliminar"] as const;
 
 const DEFAULT_CODE = "PLANO 01";
+
+/** Remove scripts/handlers inline de um HTML colado/importado antes de renderizar. */
+function sanitizeHtml(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
+    .replace(/\son\w+\s*=\s*"[^"]*"/gi, "")
+    .replace(/\son\w+\s*=\s*'[^']*'/gi, "")
+    .replace(/javascript:/gi, "");
+}
+
+/** Substitui os tokens {{campo}} do HTML personalizado pelos dados do plano/cliente. */
+function applyTokens(
+  html: string,
+  ctx: { plano: PlanoComercial; cliente: string; data: string; nivel: string; status: string }
+): string {
+  const { plano: p } = ctx;
+  const map: Record<string, string> = {
+    cliente: ctx.cliente || "—",
+    data: ctx.data,
+    nivel: ctx.nivel,
+    status: ctx.status,
+    codigo: p.code,
+    nome: p.name,
+    subtitulo: p.subtitle,
+    tagline: p.tagline,
+    plataforma: p.variant,
+    multi: p.multi ? "Sim" : "Não",
+    mensalidade: brl(p.price),
+    setup: brl(p.setup),
+    assessoria: brl(p.assessoria),
+    verbaGoogle: brl(p.combustivelGoogle),
+    verbaMeta: brl(p.combustivelMeta),
+    verbaTotal: brl(p.combustivelGoogle + p.combustivelMeta),
+  };
+  return html.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in map ? map[k] : m));
+}
+
+export const HTML_TOKENS = [
+  "cliente", "data", "nivel", "status", "codigo", "nome", "subtitulo", "tagline",
+  "plataforma", "multi", "mensalidade", "setup", "assessoria", "verbaGoogle", "verbaMeta", "verbaTotal",
+];
 
 /* ============================================================
    PÁGINA
@@ -206,6 +248,22 @@ function PropostasV3Page() {
           {/* Wrapper com scroll horizontal para preservar o A4 sem cortar */}
           <div className="a4-scroll overflow-x-auto">
             {plano ? (
+              plano.useCustomHtml && plano.customHtml?.trim() ? (
+                <div
+                  className="a4-page a4-corporate animate-fade-in"
+                  dangerouslySetInnerHTML={{
+                    __html: sanitizeHtml(
+                      applyTokens(plano.customHtml, {
+                        plano,
+                        cliente: clientDisplay,
+                        data: new Date(dataEmissao + "T00:00:00").toLocaleDateString("pt-BR"),
+                        nivel: nivelAcesso,
+                        status: statusDoc,
+                      })
+                    ),
+                  }}
+                />
+              ) : (
               <div className="a4-page a4-corporate animate-fade-in">
                 <A4Header plano={plano} nivelAcesso={nivelAcesso} dataEmissao={dataEmissao} statusDoc={statusDoc} />
                 <A4PlanBanner plano={plano} clientDisplay={clientDisplay} />
@@ -214,6 +272,7 @@ function PropostasV3Page() {
                 <A4Insight />
                 <A4Footer />
               </div>
+              )
             ) : (
               <div className="rounded-xl border border-dashed border-[color:var(--border-card)] p-10 text-center text-sm text-[color:var(--slate-light)]">
                 Selecione ou cadastre um plano comercial para gerar o documento.
@@ -287,6 +346,39 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
     if (created) startEdit(created);
   };
 
+  const duplicatePlan = async (p: PlanoComercial) => {
+    const order = planos.length ? Math.max(...planos.map((x) => x.order)) + 1 : 0;
+    const { id: _omit, ...rest } = p;
+    const id = await db.planosComerciais.add({
+      ...rest,
+      code: `${p.code} CÓPIA`,
+      order,
+      isDefault: false,
+    } as PlanoComercial);
+    const created = await db.planosComerciais.get(id as number);
+    if (created) startEdit(created);
+    notify({ title: "Plano duplicado", description: p.code, tone: "success" });
+  };
+
+  const movePlan = async (p: PlanoComercial, dir: -1 | 1) => {
+    const idx = planos.findIndex((x) => x.id === p.id);
+    const target = planos[idx + dir];
+    if (!target) return;
+    await db.transaction("rw", db.planosComerciais, async () => {
+      await db.planosComerciais.update(p.id!, { order: target.order });
+      await db.planosComerciais.update(target.id!, { order: p.order });
+    });
+  };
+
+  const importHtmlFile = async (file: File) => {
+    if (!draft) return;
+    const text = await file.text();
+    setDraft({ ...draft, customHtml: text, htmlFileName: file.name, useCustomHtml: true });
+    notify({ title: "HTML importado", description: file.name, tone: "success" });
+  };
+
+
+
   const removePlan = async (p: PlanoComercial) => {
     const ok = await confirm({
       title: `Excluir o plano “${p.code}”?`,
@@ -354,6 +446,11 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
                       <div className="flex items-center gap-2">
                         <span className="rounded border border-[color:var(--border-card)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest text-[color:var(--slate-light)]">{p.code}</span>
                         {p.isDefault && <span className="text-[9px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Padrão</span>}
+                        {p.customHtml?.trim() && (
+                          <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest ${p.useCustomHtml ? "border-[color:var(--success)]/50 text-[color:var(--success)]" : "border-[color:var(--border-card)] text-[color:var(--slate-light)]"}`}>
+                            <Code2 className="size-3" /> HTML{p.useCustomHtml ? " ativo" : ""}
+                          </span>
+                        )}
                       </div>
                       <div className="mt-1 truncate text-sm font-semibold">{p.name} — {p.subtitle}</div>
                       <div className="mt-0.5 text-[11px] text-[color:var(--slate-light)]">
@@ -361,14 +458,26 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="mr-1 flex flex-col gap-0.5">
+                        <button onClick={() => movePlan(p, -1)} disabled={p.id === planos[0]?.id} aria-label="Mover para cima" className="grid size-4 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--gold-accent)] disabled:opacity-30">
+                          <ArrowUp className="size-3" />
+                        </button>
+                        <button onClick={() => movePlan(p, 1)} disabled={p.id === planos[planos.length - 1]?.id} aria-label="Mover para baixo" className="grid size-4 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--gold-accent)] disabled:opacity-30">
+                          <ArrowDown className="size-3" />
+                        </button>
+                      </div>
                       <button onClick={() => setDefault(p)} aria-pressed={!!p.isDefault} aria-label="Definir como padrão" className={`grid size-8 place-items-center rounded-md border transition ${p.isDefault ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/15 text-[color:var(--gold-accent)]" : "border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:text-[color:var(--gold-accent)]"}`}>
                         <Star className={`size-3.5 ${p.isDefault ? "fill-current" : ""}`} />
+                      </button>
+                      <button onClick={() => duplicatePlan(p)} aria-label="Duplicar plano" className="grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--text-main)]">
+                        <Copy className="size-3.5" />
                       </button>
                       <button onClick={() => startEdit(p)} className="btn-ghost text-xs">Editar</button>
                       <button onClick={() => removePlan(p)} aria-label="Excluir plano" className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20">
                         <Trash2 className="size-3.5" />
                       </button>
                     </div>
+
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -392,6 +501,61 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
                       <input type="checkbox" className="size-4 accent-[color:var(--gold-accent)]" checked={!!draft!.multi} onChange={(e) => setDraft({ ...draft!, multi: e.target.checked })} />
                       Multiunidade (matriz + unidade)
                     </label>
+
+                    {/* ---- Documento HTML personalizado ---- */}
+                    <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-surface)] p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
+                          <Code2 className="size-3.5" /> Documento HTML personalizado
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 text-xs">
+                            <Upload className="size-3.5" /> Anexar .html
+                            <input
+                              type="file"
+                              accept=".html,.htm,text/html"
+                              className="hidden"
+                              onChange={(e) => { const f = e.target.files?.[0]; if (f) importHtmlFile(f); e.target.value = ""; }}
+                            />
+                          </label>
+                          <button
+                            className="btn-ghost inline-flex items-center gap-1.5 text-xs"
+                            onClick={() => setDraft({ ...draft!, customHtml: "", htmlFileName: "", useCustomHtml: false })}
+                          >
+                            <Eraser className="size-3.5" /> Limpar
+                          </button>
+                        </div>
+                      </div>
+
+                      <textarea
+                        className="input-field mt-2 h-40 resize-y font-mono text-[11px] leading-relaxed"
+                        spellCheck={false}
+                        placeholder={'Cole aqui o HTML da proposta. Ex.: <h1>{{nome}}</h1><p>Cliente: {{cliente}} — {{mensalidade}}/mês</p>'}
+                        value={draft!.customHtml ?? ""}
+                        onChange={(e) => setDraft({ ...draft!, customHtml: e.target.value })}
+                      />
+
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-[color:var(--gold-accent)]"
+                            checked={!!draft!.useCustomHtml}
+                            disabled={!draft!.customHtml?.trim()}
+                            onChange={(e) => setDraft({ ...draft!, useCustomHtml: e.target.checked })}
+                          />
+                          Usar este HTML no preview A4 / PDF
+                        </label>
+                        {draft!.htmlFileName && (
+                          <span className="text-[10px] text-[color:var(--slate-light)]">Arquivo: {draft!.htmlFileName}</span>
+                        )}
+                      </div>
+
+                      <p className="mt-2 text-[10px] leading-relaxed text-[color:var(--slate-light)]">
+                        Tokens disponíveis: {HTML_TOKENS.map((t) => `{{${t}}}`).join(" · ")}. Scripts e iframes são removidos por segurança.
+                      </p>
+                    </div>
+
                     <div className="flex justify-end gap-2">
                       <button className="btn-ghost text-xs" onClick={() => { setEditingId(null); setDraft(null); }}>Cancelar</button>
                       <button className="btn-gold inline-flex items-center gap-1.5 text-xs" onClick={saveDraft}><Check className="size-3.5" /> Salvar plano</button>

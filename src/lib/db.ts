@@ -147,6 +147,12 @@ export interface PlanoComercial {
   combustivelMeta: number;
   order: number;
   isDefault?: boolean;
+  /** Documento HTML personalizado (colado ou importado) que substitui o A4 padrão. */
+  customHtml?: string;
+  /** Nome do arquivo .html importado. */
+  htmlFileName?: string;
+  /** Usa o HTML personalizado no preview/PDF quando disponível. */
+  useCustomHtml?: boolean;
 }
 
 class MethodDB extends Dexie {
@@ -206,6 +212,20 @@ class MethodDB extends Dexie {
             c.revenueType = c.revenueType ?? "recurring";
             c.lifecycleStage =
               c.lifecycleStage ?? (c.stage === "cliente" ? "recurring_customer" : "lead");
+          });
+      });
+    this.version(4)
+      .stores({
+        planosComerciais: "++id, code, order, isDefault",
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table("planosComerciais")
+          .toCollection()
+          .modify((p: any) => {
+            p.customHtml = p.customHtml ?? "";
+            p.htmlFileName = p.htmlFileName ?? "";
+            p.useCustomHtml = p.useCustomHtml ?? false;
           });
       });
   }
