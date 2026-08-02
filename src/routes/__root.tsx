@@ -24,13 +24,15 @@ import {
   Presentation,
   Eye,
   EyeOff,
+  Settings,
 } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { useThemeStore } from "../lib/stores/theme-store";
 import { useOperatorStore } from "../lib/stores/operator-store";
-import { usePrivacyStore } from "../lib/stores/privacy-store";
+import { usePrivacyStore, configureAutoReenable } from "../lib/stores/privacy-store";
+import { useSettingsStore } from "../lib/stores/settings-store";
 import { ensureSeed } from "../lib/db";
 import { AppDialogsProvider } from "../components/app-dialogs";
 
@@ -115,6 +117,7 @@ const NAV_INTERNO = [
   { to: "/nichos", label: "Nichos V3", icon: BookOpen },
   { to: "/templates", label: "Templates V3", icon: MonitorPlay },
 ] as const;
+const NAV_SISTEMA = [{ to: "/configuracoes", label: "Configurações", icon: Settings }] as const;
 
 const ROUTE_TITLES: Record<string, string> = {
   "/dashboard": "Dashboard",
@@ -123,6 +126,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/nichos": "Banco de Nichos",
   "/templates": "Biblioteca de Templates",
   "/clientes": "Base de Clientes",
+  "/configuracoes": "Configurações",
 };
 
 function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
@@ -153,6 +157,8 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
         <SidebarGroup items={NAV_EXTERNO} collapsed={collapsed} />
         <SidebarSection label="Fluxo Interno" collapsed={collapsed} />
         <SidebarGroup items={NAV_INTERNO} collapsed={collapsed} />
+        <SidebarSection label="Sistema" collapsed={collapsed} />
+        <SidebarGroup items={NAV_SISTEMA} collapsed={collapsed} />
       </nav>
 
       {!collapsed && (
@@ -224,6 +230,7 @@ function SidebarGroup({ items, collapsed }: { items: readonly { to: string; labe
 function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const { theme, toggle } = useThemeStore();
   const privacy = usePrivacyStore((s) => s.privacy);
+  const countdown = usePrivacyStore((s) => s.countdown);
   const togglePrivacy = usePrivacyStore((s) => s.toggle);
   const operator = useOperatorStore((s) => s.operator);
   const operators = useOperatorStore((s) => s.operators);
@@ -263,7 +270,7 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         <button
           onClick={togglePrivacy}
           aria-pressed={privacy}
-          className={`tap tip tip-below grid size-9 place-items-center rounded-md border transition-colors ${
+          className={`tap tip tip-below relative grid size-9 place-items-center rounded-md border transition-colors ${
             privacy
               ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/15 text-[color:var(--gold-accent)]"
               : "border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
@@ -272,6 +279,11 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
           data-tip={privacy ? "Modo Cliente ativo (Ctrl+Shift+P)" : "Modo Cliente (Ctrl+Shift+P)"}
         >
           {privacy ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          {!privacy && countdown > 0 && (
+            <span className="absolute -bottom-1 -right-1 grid min-w-[16px] place-items-center rounded-full bg-[color:var(--gold-accent)] px-1 text-[9px] font-bold text-[#0d0d0f]">
+              {countdown}
+            </span>
+          )}
         </button>
         <button
           onClick={toggle}
@@ -281,6 +293,15 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         >
           <span className="icon-spin-hover inline-block">{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</span>
         </button>
+        <Link
+          to="/configuracoes"
+          className="tap tip tip-below grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
+          aria-label="Configurações"
+          data-tip="Configurações"
+          activeProps={{ className: "!border-[color:var(--gold-accent)] !text-[color:var(--gold-accent)]" }}
+        >
+          <span className="icon-spin-hover inline-block"><Settings className="size-4" /></span>
+        </Link>
 
       </div>
 
