@@ -206,8 +206,10 @@ function SidebarGroup({ items, collapsed }: { items: readonly { to: string; labe
             </>
           )}
         </Link>
+        </li>
       ))}
-    </div>
+    </ul>
+
   );
 }
 
