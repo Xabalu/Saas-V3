@@ -234,6 +234,20 @@ class MethodDB extends Dexie {
     this.version(5).stores({
       planosComerciais: "++id, code, order, isDefault",
     });
+    // v6 — expurgo definitivo dos dados de demonstração semeados em versões anteriores.
+    this.version(6)
+      .stores({})
+      .upgrade(async (tx) => {
+        const DEMO_NICHE_SLUGS = ["odontologia", "estetica", "direito"];
+        const DEMO_TEMPLATES = ["Diagnóstico Padrão", "Proposta Comercial Padrão"];
+        const DEMO_PLANOS_ESCOPO = ["Bronze", "Prata", "Ouro"];
+        await tx.table("niches").filter((n: any) => DEMO_NICHE_SLUGS.includes(n?.slug)).delete();
+        await tx.table("templates").filter((t: any) => DEMO_TEMPLATES.includes(t?.name)).delete();
+        await tx
+          .table("planosEscopos")
+          .filter((p: any) => DEMO_PLANOS_ESCOPO.includes(p?.name))
+          .delete();
+      });
   }
 }
 
