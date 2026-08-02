@@ -253,7 +253,7 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         </div>
         <button
           onClick={toggle}
-          className="tap tip grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
+          className="tap tip tip-below grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
           aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
           data-tip={theme === "dark" ? "Tema claro" : "Tema escuro"}
         >
