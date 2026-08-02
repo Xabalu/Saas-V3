@@ -215,7 +215,7 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const isDashboard = pathname === "/dashboard" || pathname === "/";
 
   return (
-    <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[color:var(--border-card)] bg-[color:var(--navy-surface)]/85 px-4 py-3 backdrop-blur-xl md:px-6">
+    <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[color:var(--border-card)] bg-[color:var(--bg-app)]/70 px-4 py-3 backdrop-blur-xl md:px-6">
       <button onClick={onToggleSidebar} className="grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)] md:hidden" aria-label="Menu">
         <PanelLeftOpen className="size-4" />
       </button>
