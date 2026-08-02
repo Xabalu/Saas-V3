@@ -121,9 +121,11 @@ const ROUTE_TITLES: Record<string, string> = {
 function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   return (
     <aside
+      aria-label="Navegação principal"
       className={`fixed inset-y-0 left-0 z-30 flex flex-col border-r border-[color:var(--border-card)] bg-[color:var(--bg-app)] transition-[width] duration-300 ${collapsed ? "w-[76px]" : "w-[256px]"}`}
       style={{ transitionTimingFunction: "var(--ease-emphasized)" }}
     >
+
       <div className="flex items-center gap-3 px-4 py-5">
         <div className="mv3-logo grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[color:var(--gold-accent)] to-[color:var(--gold-accent-hover)] font-display text-[#0d0d0f]">
           <span className="relative z-[1] text-[13px]">V3</span>
