@@ -9,7 +9,13 @@ import { usePrivacyStore } from "@/lib/stores/privacy-store";
 import { z } from "zod";
 
 export const Route = createFileRoute("/apresentacao/$id")({
-  validateSearch: (s) => z.object({ clientId: z.number().optional(), nicheId: z.number().optional() }).parse(s),
+  validateSearch: (s) =>
+    z
+      .object({
+        clientId: z.union([z.string(), z.number()]).optional(),
+        nicheId: z.union([z.string(), z.number()]).optional(),
+      })
+      .parse(s),
   head: () => ({
     meta: [
       { title: "Apresentação ao vivo — SaaS Método V3" },

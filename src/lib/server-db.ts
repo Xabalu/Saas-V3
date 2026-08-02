@@ -1,18 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
 import { turso } from "./turso";
-import type {
-  Client,
-  Niche,
-  Template,
-  Slide,
-  PipelineColumn,
-  PlanoComercial,
-  PlanoEscopo,
-  HistoryEntry,
-  StageKey,
-  RevenueType,
-  LifecycleStage,
-  PlanoVariant,
+import {
+  DEFAULT_COLUMNS,
+  DEFAULT_PLANOS_V3,
+  type Client,
+  type Niche,
+  type Template,
+  type Slide,
+  type PipelineColumn,
+  type PlanoComercial,
+  type PlanoEscopo,
+  type HistoryEntry,
+  type StageKey,
+  type RevenueType,
+  type LifecycleStage,
+  type PlanoVariant,
 } from "./db";
 
 // ---------------------------------------------------------------------------
@@ -279,7 +281,16 @@ export const deleteNiche = createServerFn({ method: "POST" })
 // PIPELINE COLUMNS
 // ---------------------------------------------------------------------------
 export const getPipelineColumns = createServerFn({ method: "GET" }).handler(async () => {
-  const rs = await turso.execute('SELECT * FROM pipeline_columns ORDER BY "order" ASC');
+  let rs = await turso.execute('SELECT * FROM pipeline_columns ORDER BY "order" ASC');
+  if (rs.rows.length === 0) {
+    for (const c of DEFAULT_COLUMNS) {
+      await turso.execute({
+        sql: `INSERT INTO pipeline_columns (id, owner_id, key, label, color, "order", created_at) VALUES (?, 'default-owner', ?, ?, ?, ?, datetime('now'))`,
+        args: [generateId(), c.key, c.label, c.color, c.order],
+      });
+    }
+    rs = await turso.execute('SELECT * FROM pipeline_columns ORDER BY "order" ASC');
+  }
   return rs.rows.map((r) => rowToPipelineColumn(r as unknown as Record<string, unknown>));
 });
 
@@ -376,7 +387,18 @@ export const deleteTemplate = createServerFn({ method: "POST" })
 // PLANOS COMERCIAIS
 // ---------------------------------------------------------------------------
 export const getPlanosComerciais = createServerFn({ method: "GET" }).handler(async () => {
-  const rs = await turso.execute('SELECT * FROM planos_comerciais ORDER BY "order" ASC');
+  let rs = await turso.execute('SELECT * FROM planos_comerciais ORDER BY "order" ASC');
+  if (rs.rows.length === 0) {
+    for (const p of DEFAULT_PLANOS_V3) {
+      const id = generateId();
+      const now = new Date().toISOString();
+      await turso.execute({
+        sql: `INSERT INTO planos_comerciais (id, owner_id, code, name, subtitle, variant, multi, tagline, price, setup, assessoria, combustivel_google, combustivel_meta, "order", is_default, custom_html, html_file_name, use_custom_html, doc, created_at, updated_at) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [id, p.code, p.name, p.subtitle, p.variant, p.multi ? 1 : 0, p.tagline, p.price, p.setup, p.assessoria, p.combustivelGoogle, p.combustivelMeta, p.order, p.isDefault ? 1 : 0, p.customHtml ?? null, p.htmlFileName ?? null, p.useCustomHtml ? 1 : 0, p.doc ? JSON.stringify(p.doc) : null, now, now],
+      });
+    }
+    rs = await turso.execute('SELECT * FROM planos_comerciais ORDER BY "order" ASC');
+  }
   return rs.rows.map((r) => rowToPlanoComercial(r as unknown as Record<string, unknown>));
 });
 

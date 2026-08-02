@@ -10,7 +10,7 @@ import { PlanSheet } from "@/components/plan-sheet";
 import { resolveDoc, buildDefaultDoc, type PlanDoc } from "@/lib/plan-doc";
 
 export const Route = createFileRoute("/escopos")({
-  validateSearch: (s) => z.object({ clientId: z.number().optional() }).parse(s),
+  validateSearch: (s) => z.object({ clientId: z.union([z.string(), z.number()]).optional() }).parse(s),
   head: () => ({
     meta: [
       { title: "Propostas V3 — Gerador de Escopos Corporativos" },
@@ -82,9 +82,9 @@ export const HTML_TOKENS = [
 function PropostasV3Page() {
   const { clientId } = Route.useSearch();
   const { data: clients = [] } = useClients();
-  const preSelected = clients.find((c) => c.id === clientId);
+  const preSelected = clients.find((c) => String(c.id) === String(clientId));
 
-  const [selectedClientId, setSelectedClientId] = useState<number | "">(clientId ?? "");
+  const [selectedClientId, setSelectedClientId] = useState<string | number | "">(clientId ?? "");
   const [companyName, setCompanyName] = useState("");
   const [dataEmissao, setDataEmissao] = useState<string>(new Date().toISOString().slice(0, 10));
   const [nivelAcesso, setNivelAcesso] = useState<string>(NIVEIS_ACESSO[0]);
@@ -101,7 +101,7 @@ function PropostasV3Page() {
   }, [planos, planoCode]);
 
   const plano = useMemo(() => planos.find((p) => p.code === planoCode) ?? planos[0], [planos, planoCode]);
-  const client = selectedClientId ? clients.find((c) => c.id === selectedClientId) : preSelected;
+  const client = selectedClientId ? clients.find((c) => String(c.id) === String(selectedClientId)) : preSelected;
   const clientDisplay = companyName.trim() || client?.company || client?.name || "";
 
   const restoreDefaults = () => {
@@ -146,7 +146,7 @@ function PropostasV3Page() {
               <select
                 className="input-field"
                 value={selectedClientId}
-                onChange={(e) => setSelectedClientId(e.target.value ? Number(e.target.value) : "")}
+                onChange={(e) => setSelectedClientId(e.target.value)}
               >
                 <option value="">Selecione um Lead/Cliente</option>
                 {clients.map((c) => (
