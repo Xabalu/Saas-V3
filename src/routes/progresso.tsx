@@ -224,7 +224,7 @@ function ProgressoPage() {
                     });
                     return;
                   }
-                  navigate({ to: "/templates/$id/apresentar", params: { id: String(tpl.id) }, search: { clientId: c.id!, nicheId: nicheId ?? 0 } });
+                  navigate({ to: "/apresentacao/$id", params: { id: String(tpl.id) }, search: { clientId: c.id!, nicheId: nicheId ?? 0 } });
                 }}
                 onScope={(c) => navigate({ to: "/escopos", search: { clientId: c.id! } })}
                 showPresent={col.key === "diagnostico" || col.key === "proposta"}
@@ -260,7 +260,7 @@ function ProgressoPage() {
               revenueType: "recurring",
               lifecycleStage: "recurring_customer",
               closedValue: mrr,
-              upsellDueAt: undefined,
+              upsellDueAt: null,
             });
             setUpsellTarget(null);
             notify({ title: "Upsell convertido em MRR", description: `${upsellTarget.name} · ${brl(mrr)}/mês`, tone: "success" });
