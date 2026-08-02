@@ -1,8 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useLiveQuery } from "dexie-react-hooks";
+import { useEffect, useRef, useState } from "react";
 import { db } from "@/lib/db";
 import { brl } from "@/lib/utils/currency";
-import { Users, CheckCircle2, DollarSign, TrendingUp, Sparkles, Plus, ArrowRight, Layers, KanbanSquare, BookOpen, MonitorPlay, FileSpreadsheet, FileText } from "lucide-react";
+import {
+  Plus,
+  ArrowRight,
+  ArrowUpRight,
+  KanbanSquare,
+  BookOpen,
+  MonitorPlay,
+  FileText,
+  Bell,
+} from "lucide-react";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
@@ -16,123 +26,267 @@ export const Route = createFileRoute("/dashboard")({
   component: DashboardPage,
 });
 
+/** Conta de 0 até `value` respeitando prefers-reduced-motion. */
+function useCountUp(value: number, duration = 900) {
+  const [display, setDisplay] = useState(value);
+  const fromRef = useRef(0);
+
+  useEffect(() => {
+    const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const from = fromRef.current;
+    fromRef.current = value;
+    if (reduced || from === value) {
+      setDisplay(value);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplay(from + (value - from) * eased);
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, duration]);
+
+  return display;
+}
+
 function DashboardPage() {
   const clients = useLiveQuery(() => db.clients.toArray(), []) ?? [];
   const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
+  const templates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
 
-  const leadsAtivos = clients.filter((c) => c.stage !== "cliente" && c.stage !== "proposta_excluida" && c.stage !== "proposta_recusada").length;
+  const leadsAtivos = clients.filter(
+    (c) => c.stage !== "cliente" && c.stage !== "proposta_excluida" && c.stage !== "proposta_recusada"
+  ).length;
   const ativos = clients.filter((c) => c.stage === "cliente");
-  const pipelineEstimado = clients.filter((c) => c.stage !== "cliente").reduce((s, c) => s + (c.proposalValue ?? c.estimatedValue ?? 0), 0);
+  const pipelineEstimado = clients
+    .filter((c) => c.stage !== "cliente")
+    .reduce((s, c) => s + (c.proposalValue ?? c.estimatedValue ?? 0), 0);
   const faturamentoMensal = ativos.reduce((s, c) => s + (c.closedValue ?? 0), 0);
+  const conversao = clients.length ? (ativos.length / clients.length) * 100 : 0;
 
   const recent = [...clients].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
   const nicheName = (id?: number) => niches.find((n) => n.id === id)?.name;
 
   return (
-    <div className="mx-auto max-w-[1400px] p-4 md:p-6">
-      {/* Hero card */}
-      <div className="glass-card mb-6 flex flex-wrap items-center justify-between gap-6 border-[color:var(--border-glass)] bg-gradient-to-br from-[color:var(--navy-surface)] to-[color:var(--navy-deep)] p-6 md:p-8">
-        <div className="min-w-0 flex-1">
-          <div className="mb-3 inline-flex items-center gap-1.5 rounded-md border border-[color:var(--border-glass)] bg-[color:var(--gold-accent)]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
-            <Sparkles className="size-3" /> Dashboard Operacional
-          </div>
-          <h1 className="font-display text-3xl font-bold leading-tight md:text-4xl">Visão Geral Comercial &amp; Executiva</h1>
-          <p className="mt-2 max-w-3xl text-sm text-[color:var(--slate-light)] md:text-base">Acompanhe a saúde do funil de vendas, faturamento recorrente, atalhos rápidos para apresentações e emissão de escopos técnicos.</p>
+    <div className="mx-auto max-w-[1500px] p-4 md:p-8">
+      {/* ===== Cabeçalho ===== */}
+      <header className="animate-rise mb-8 flex flex-wrap items-end justify-between gap-5">
+        <div className="min-w-0">
+          <h1 className="font-display text-3xl uppercase leading-none md:text-[2.6rem]">Visão Geral</h1>
+          <p className="mt-3 flex items-center gap-2 text-sm text-[color:var(--slate-light)]">
+            <span className="inline-block size-2 rounded-full bg-[color:var(--success)] animate-live-dot" />
+            Monitoramento executivo em tempo real
+          </p>
         </div>
-        <Link to="/progresso" className="btn-gold inline-flex items-center gap-2">
-          <Plus className="size-4" /> Novo Cadastro
-        </Link>
-      </div>
-
-      {/* KPI grid */}
-      <div className="stagger-children mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi icon={<Users className="size-4" />} label="Leads em Negociação" value={String(leadsAtivos)} sub="Cadastros no funil ativo" tone="gold" />
-        <Kpi icon={<CheckCircle2 className="size-4" />} label="Clientes Fechados" value={String(ativos.length)} sub="Contratos ativos" tone="success" />
-        <Kpi icon={<DollarSign className="size-4" />} label="Pipeline Estimado" value={brl(pipelineEstimado)} sub="Oportunidades em aberto" tone="info" />
-        <Kpi icon={<TrendingUp className="size-4" />} label="Faturamento Mensal" value={`${brl(faturamentoMensal)}/mês`} sub="Receita recorrente real" tone="gold" />
-      </div>
-
-      {/* Atividades recentes */}
-      <div className="glass-card mb-6 p-5 md:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-lg font-bold">Atividades &amp; Negociações Recentes</h2>
-            <p className="text-xs text-[color:var(--slate-light)]">Últimos clientes cadastrados ou atualizados no sistema.</p>
-          </div>
-          <Link to="/progresso" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[color:var(--gold-accent)] hover:underline">
-            Abrir Kanban Completo <ArrowRight className="size-3.5" />
+        <div className="flex items-center gap-3">
+          <Link
+            to="/escopos"
+            className="rounded-xl border border-[color:var(--gold-accent)] px-5 py-2.5 text-sm font-semibold text-[color:var(--gold-accent)] transition-all duration-200 hover:bg-[color:var(--gold-accent)] hover:text-[color:var(--bg-app)]"
+          >
+            Emitir Escopo
           </Link>
+          <Link to="/progresso" className="btn-gold press inline-flex items-center gap-2 !rounded-xl">
+            <Plus className="size-4" /> Novo Cadastro
+          </Link>
+          <div className="hidden size-11 place-items-center rounded-full border border-[color:var(--border-card)] bg-[color:var(--surface-raised)] text-[color:var(--slate-light)] sm:grid">
+            <Bell className="size-[18px]" />
+          </div>
         </div>
-        <div className="space-y-2">
-          {recent.length === 0 && <div className="rounded-md border border-dashed border-[color:var(--border-card)] p-8 text-center text-sm text-[color:var(--slate-light)]">Sem atividades recentes.</div>}
-          {recent.map((c) => (
-            <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-3 transition hover:border-[color:var(--border-glass)]">
-              <div className="grid size-10 shrink-0 place-items-center rounded-md bg-[color:var(--gold-accent)]/15 font-display text-xs font-bold uppercase text-[color:var(--gold-accent)]">{c.name.slice(0, 2)}</div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <div className="truncate font-semibold">{c.name}</div>
-                  <span className="rounded-md border border-[color:var(--gold-accent)]/40 bg-[color:var(--gold-accent)]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[color:var(--gold-accent)]">{c.stage === "cliente" ? "Ativo" : "Lead"}</span>
-                </div>
-                <div className="truncate text-[11px] text-[color:var(--slate-light)]">
-                  {c.company && <>Contato: {c.company}</>}
-                  {nicheName(c.nicheId) && <> · Segmento: {nicheName(c.nicheId)}</>}
+      </header>
+
+      {/* ===== KPIs ===== */}
+      <div className="stagger-children mb-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi label="Faturamento Mensal" value={faturamentoMensal} format="brl" note="Receita recorrente real" tone="gold" />
+        <Kpi label="Leads em Negociação" value={leadsAtivos} note="Cadastros no funil ativo" tone="neutral" />
+        <Kpi label="Taxa de Conversão" value={conversao} format="pct" note="Leads que viraram cliente" tone="success" />
+        <Kpi label="Pipeline Estimado" value={pipelineEstimado} format="brl" note="Oportunidades em aberto" tone="gold" />
+      </div>
+
+      {/* ===== Grade principal ===== */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        {/* Atividades */}
+        <section className="panel-sunken animate-rise flex flex-col overflow-hidden xl:col-span-4 xl:self-start">
+          <div className="flex items-center justify-between border-b border-[color:var(--border-card)] px-6 py-4">
+            <h2 className="font-display text-xs uppercase tracking-[0.2em] text-[color:var(--slate-light)]">Atividade Recente</h2>
+            <span className="rounded-md bg-[color:var(--gold-accent)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--bg-app)]">LIVE</span>
+          </div>
+
+          <div className="flex-1 space-y-6 px-6 py-6">
+            {recent.length === 0 && (
+              <div className="py-6 text-center">
+                <div className="font-display text-sm uppercase text-[color:var(--slate-light)]">Nenhum movimento ainda</div>
+                <p className="mx-auto mt-2 max-w-[26ch] text-xs text-[color:var(--slate-light)]">
+                  Cadastre o primeiro lead no pipeline e o histórico começa a aparecer aqui.
+                </p>
+                <Link to="/progresso" className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[color:var(--gold-accent)] hover:underline">
+                  Abrir pipeline <ArrowRight className="size-3.5" />
+                </Link>
+              </div>
+            )}
+
+            {recent.map((c, i) => (
+              <div key={c.id} className="flex gap-4">
+                <span
+                  className="mt-1.5 size-2 shrink-0 rounded-full"
+                  style={
+                    i === 0
+                      ? { background: "var(--gold-accent)", boxShadow: "0 0 10px var(--gold-accent)" }
+                      : { background: "var(--navy-deep)", border: "1px solid var(--border-card)" }
+                  }
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm">
+                    <span className={i === 0 ? "" : "text-[color:var(--text-main)]/70"}>{c.name}</span>
+                    {c.stage === "cliente" ? " — contrato ativo" : " — em negociação"}
+                    {nicheName(c.nicheId) && <span className="text-[color:var(--gold-accent)]"> · {nicheName(c.nicheId)}</span>}
+                  </div>
+                  <div className="mt-1 flex items-center gap-2 text-[11px] text-[color:var(--slate-light)]">
+                    <span className="num-tabular">{brl(c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0)}</span>
+                    <span>·</span>
+                    <span>{new Date(c.updatedAt).toLocaleDateString("pt-BR")}</span>
+                  </div>
                 </div>
               </div>
-              <div className="text-right">
-                <div className="text-[10px] uppercase tracking-widest text-[color:var(--slate-light)]">Valor Estimado</div>
-                <div className="text-sm font-bold text-[color:var(--gold-accent)]">{brl(c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0)}</div>
+            ))}
+          </div>
+
+          <Link
+            to="/clientes"
+            className="border-t border-[color:var(--border-card)] p-4 text-center text-[11px] font-bold uppercase tracking-[0.2em] text-[color:var(--slate-light)] transition-colors hover:text-[color:var(--gold-accent)]"
+          >
+            Ver todo histórico
+          </Link>
+        </section>
+
+        {/* Módulos */}
+        <div className="stagger-children grid grid-cols-1 gap-6 sm:grid-cols-2 xl:col-span-8">
+          <ModuleCard
+            to="/progresso"
+            icon={<KanbanSquare className="size-4" />}
+            title="Pipeline Comercial"
+            desc="Kanban de 8 estágios com reuniões RN1 e RN2 e trilha de auditoria."
+          >
+            <div className="space-y-3">
+              <div className="h-1.5 overflow-hidden rounded-full bg-[color:var(--bg-app)]">
+                <div
+                  className="animate-bar-grow h-full rounded-full bg-[color:var(--gold-accent)]"
+                  style={{ width: `${Math.max(4, Math.min(100, conversao))}%` }}
+                />
               </div>
-              <div className="flex gap-2">
-                <Link to="/clientes" className="btn-ghost text-xs">Ver Ficha</Link>
-                <Link to="/escopos" className="inline-flex items-center gap-1 rounded-md border border-[color:var(--success)]/40 bg-[color:var(--success)]/10 px-3 py-1.5 text-xs font-semibold text-[color:var(--success)] hover:bg-[color:var(--success)]/20"><FileSpreadsheet className="size-3" /> Escopo</Link>
+              <div className="flex justify-between label-micro">
+                <span>{clients.length} registros</span>
+                <span>{conversao.toFixed(1)}% fechados</span>
               </div>
             </div>
-          ))}
-        </div>
-      </div>
+          </ModuleCard>
 
-      {/* Módulos */}
-      <div className="mb-6">
-        <h2 className="mb-3 inline-flex items-center gap-2 font-display text-lg font-bold"><Layers className="size-4 text-[color:var(--gold-accent)]" /> Navegação por Módulos</h2>
-        <div className="stagger-children grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <ModuleCard to="/progresso" icon={<KanbanSquare className="size-5" />} tone="info" title="Progresso do Cliente (CRM)" desc="Kanban comercial com reuniões RN1/RN2." />
-          <ModuleCard to="/nichos" icon={<BookOpen className="size-5" />} tone="warning" title="Banco de Nichos" desc="Roteiros e perguntas de qualificação por nicho." />
-          <ModuleCard to="/templates" icon={<MonitorPlay className="size-5" />} tone="purple" title="Biblioteca de Templates" desc="Slides das apresentações RN1/RN2." />
-          <ModuleCard to="/escopos" icon={<FileText className="size-5" />} tone="success" title="Gerador de Escopos V3" desc="Tabela de planos e mesa de ROI." />
+          <ModuleCard
+            to="/nichos"
+            icon={<BookOpen className="size-4" />}
+            title="Banco de Nichos"
+            desc="Roteiros e perguntas de qualificação organizados por segmento."
+          >
+            <div className="flex h-14 items-end gap-1.5">
+              {[42, 100, 61, 34, 78, 52].map((h, i) => (
+                <div
+                  key={i}
+                  className="animate-column-grow flex-1 rounded-t-sm"
+                  style={{
+                    height: `${h}%`,
+                    background: i === 1 ? "var(--gold-accent)" : "var(--navy-deep)",
+                    animationDelay: `${i * 60}ms`,
+                  }}
+                />
+              ))}
+            </div>
+            <div className="mt-3 label-micro">{niches.length} nichos mapeados</div>
+          </ModuleCard>
+
+          <ModuleCard
+            to="/templates"
+            icon={<MonitorPlay className="size-4" />}
+            title="Biblioteca de Templates"
+            desc="Slides das apresentações comerciais em modo ao vivo."
+          >
+            <div className="num-tabular font-display text-3xl">{templates.length}</div>
+            <div className="mt-1 label-micro">apresentações prontas</div>
+          </ModuleCard>
+
+          <ModuleCard
+            to="/escopos"
+            icon={<FileText className="size-4" />}
+            title="Gerador de Escopos V3"
+            desc="Planos comerciais, mesa de ROI e documento A4 pronto para PDF."
+          >
+            <div className="num-tabular font-display text-3xl">{brl(pipelineEstimado)}</div>
+            <div className="mt-1 label-micro">em propostas circulando</div>
+          </ModuleCard>
         </div>
       </div>
     </div>
   );
 }
 
-function Kpi({ icon, label, value, sub, tone }: { icon: React.ReactNode; label: string; value: string; sub: string; tone: "gold" | "success" | "info" }) {
-  const color = tone === "gold" ? "var(--gold-accent)" : tone === "success" ? "var(--success)" : "var(--info)";
+function Kpi({
+  label,
+  value,
+  note,
+  tone,
+  format,
+}: {
+  label: string;
+  value: number;
+  note: string;
+  tone: "gold" | "success" | "neutral";
+  format?: "brl" | "pct";
+}) {
+  const animated = useCountUp(value);
+  const text = format === "brl" ? brl(animated) : format === "pct" ? `${animated.toFixed(1)}%` : Math.round(animated).toLocaleString("pt-BR");
+  const accent = tone === "gold" ? "var(--gold-accent)" : tone === "success" ? "var(--success)" : "var(--text-main)";
+
   return (
-    <div className="glass-card p-5">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <span className="text-[10px] font-bold uppercase tracking-widest text-[color:var(--slate-light)]">{label}</span>
-        <span className="grid size-8 place-items-center rounded-md" style={{ background: `${color}1F`, color }}>{icon}</span>
+    <div className="glass-card sheen-top lift-card group p-6">
+      <div className="label-micro">{label}</div>
+      <div className="num-tabular mt-2 font-display text-[1.75rem] leading-none transition-colors duration-200 group-hover:text-[color:var(--gold-accent)]">
+        {text}
       </div>
-      <div className="font-display text-3xl font-bold" style={{ color }}>{value}</div>
-      <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[color:var(--slate-light)]">
-        <span className="inline-block size-1.5 rounded-full" style={{ background: color }} />
-        {sub}
+      <div className="mt-4 flex items-center gap-1.5 text-[11px] font-medium" style={{ color: accent }}>
+        <ArrowUpRight className="size-3.5" />
+        <span className="text-[color:var(--slate-light)]">{note}</span>
       </div>
     </div>
   );
 }
 
-function ModuleCard({ to, icon, tone, title, desc }: { to: string; icon: React.ReactNode; tone: "info" | "warning" | "purple" | "success"; title: string; desc: string }) {
-  const map = { info: "var(--info)", warning: "var(--warning)", purple: "#a78bfa", success: "var(--success)" } as const;
-  const c = map[tone];
+function ModuleCard({
+  to,
+  icon,
+  title,
+  desc,
+  children,
+}: {
+  to: string;
+  icon: React.ReactNode;
+  title: string;
+  desc: string;
+  children: React.ReactNode;
+}) {
   return (
-    <Link to={to} className="glass-card group flex h-full flex-col p-5 transition hover:border-[color:var(--border-glass)]">
+    <Link to={to} className="panel-card lift-card corner-glow group flex flex-col p-7">
       <div className="mb-4 flex items-center justify-between">
-        <div className="grid size-10 place-items-center rounded-lg" style={{ background: `${c}1F`, color: c }}>{icon}</div>
-        <ArrowRight className="size-4 text-[color:var(--slate-light)] transition group-hover:translate-x-1 group-hover:text-[color:var(--gold-accent)]" />
+        <span className="grid size-9 place-items-center rounded-xl bg-[color:var(--gold-accent)]/10 text-[color:var(--gold-accent)] transition-colors duration-200 group-hover:bg-[color:var(--gold-accent)] group-hover:text-[color:var(--bg-app)]">
+          {icon}
+        </span>
+        <ArrowRight className="size-4 text-[color:var(--slate-light)] transition-transform duration-200 group-hover:translate-x-1 group-hover:text-[color:var(--gold-accent)]" />
       </div>
-      <h3 className="font-display text-sm font-bold">{title}</h3>
-      <p className="mt-1 text-xs text-[color:var(--slate-light)]">{desc}</p>
+      <h3 className="font-display text-base uppercase transition-colors duration-200 group-hover:text-[color:var(--gold-accent)]">{title}</h3>
+      <p className="mt-2 mb-6 text-sm text-[color:var(--slate-light)]">{desc}</p>
+      <div className="mt-auto">{children}</div>
     </Link>
   );
 }

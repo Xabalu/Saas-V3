@@ -81,7 +81,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700;800&display=swap" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Archivo+Black&family=Hind:wght@300;400;500;600;700&display=swap" },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
     scripts: [{ children: NO_FOUC }],
@@ -121,24 +121,24 @@ const ROUTE_TITLES: Record<string, string> = {
 function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-30 flex flex-col border-r border-[color:var(--border-card)] bg-[color:var(--navy-surface)] transition-[width] duration-300 ${collapsed ? "w-[72px]" : "w-[248px]"}`}
+      className={`fixed inset-y-0 left-0 z-30 flex flex-col border-r border-[color:var(--border-card)] bg-[color:var(--bg-app)] transition-[width] duration-300 ${collapsed ? "w-[76px]" : "w-[256px]"}`}
       style={{ transitionTimingFunction: "var(--ease-emphasized)" }}
     >
-      <div className="flex items-center gap-3 px-4 py-4 border-b border-[color:var(--border-card)]">
-        <div className="mv3-logo grid size-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[color:var(--gold-accent)] to-[color:var(--gold-accent-hover)] text-[#0b0f1a] font-display font-bold">
-          <span className="relative z-[1] text-[13px] tracking-tight">V3</span>
+      <div className="flex items-center gap-3 px-4 py-5">
+        <div className="mv3-logo grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[color:var(--gold-accent)] to-[color:var(--gold-accent-hover)] font-display text-[#0d0d0f]">
+          <span className="relative z-[1] text-[13px]">V3</span>
         </div>
         {!collapsed && (
           <div className="min-w-0 animate-slide-in-left">
-            <div className="font-display text-sm font-bold leading-tight truncate tracking-tight">
-              SAAS <span className="text-[color:var(--gold-accent)]">V3</span>
+            <div className="font-display text-[15px] uppercase leading-none tracking-tight text-[color:var(--gold-accent)]">
+              Método V3
             </div>
-            <div className="text-[10px] uppercase tracking-[0.22em] text-[color:var(--slate-light)]">Método V3</div>
+            <div className="mt-1 text-[10px] uppercase tracking-[0.24em] text-[color:var(--slate-light)]">Sistema Comercial</div>
           </div>
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-2 py-4 space-y-5 scrollbar-hidden">
+      <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-4 scrollbar-hidden">
         <SidebarGroup items={NAV_TOP} collapsed={collapsed} />
         <SidebarSection label="Fluxo Externo" collapsed={collapsed} />
         <SidebarGroup items={NAV_EXTERNO} collapsed={collapsed} />
@@ -146,10 +146,20 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
         <SidebarGroup items={NAV_INTERNO} collapsed={collapsed} />
       </nav>
 
+      {!collapsed && (
+        <div className="mx-3 mb-3 rounded-2xl border border-[color:var(--border-card)] bg-[color:var(--surface-raised)] p-4">
+          <div className="flex items-center gap-2">
+            <span className="inline-block size-1.5 rounded-full bg-[color:var(--success)] animate-live-dot" />
+            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[color:var(--gold-accent)]">Sessão ativa</span>
+          </div>
+          <div className="mt-1 text-[10px] text-[color:var(--slate-light)]">Dados locais sincronizados neste dispositivo.</div>
+        </div>
+      )}
+
       <div className="border-t border-[color:var(--border-card)] p-2">
         <button
           onClick={onToggle}
-          className="press flex w-full items-center justify-center rounded-md p-2 text-[color:var(--slate-light)] transition-colors duration-200 hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
+          className="press flex w-full items-center justify-center rounded-xl p-2 text-[color:var(--slate-light)] transition-colors duration-200 hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
           aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
         >
           <span className="inline-block transition-transform duration-300" style={{ transform: collapsed ? "rotate(0deg)" : "rotate(180deg)" }}>
@@ -163,7 +173,7 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
 
 function SidebarSection({ label, collapsed }: { label: string; collapsed: boolean }) {
   if (collapsed) return <div className="mx-3 border-t border-[color:var(--border-card)]" />;
-  return <div className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.22em] text-[color:var(--slate-light)]">{label}</div>;
+  return <div className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.24em] text-[color:var(--slate-light)]/70">{label}</div>;
 }
 
 function SidebarGroup({ items, collapsed }: { items: readonly { to: string; label: string; icon: any; badge?: string }[]; collapsed: boolean }) {
@@ -174,10 +184,10 @@ function SidebarGroup({ items, collapsed }: { items: readonly { to: string; labe
           key={to}
           to={to}
           title={collapsed ? label : undefined}
-          className={`mv3-nav-item group flex items-center gap-3 rounded-md text-sm font-medium text-[color:var(--slate-light)] ${collapsed ? "justify-center px-2 py-2.5" : "px-3 py-2"}`}
+          className={`mv3-nav-item group flex items-center gap-3 rounded-xl text-sm font-medium text-[color:var(--slate-light)] ${collapsed ? "justify-center px-2 py-3" : "px-3 py-2.5"}`}
           activeProps={{ className: "active" }}
         >
-          <Icon className="mv3-nav-icon size-4 shrink-0" />
+          <Icon className="mv3-nav-icon size-[18px] shrink-0" />
           {!collapsed && (
             <>
               <span className="flex-1 truncate">{label}</span>
@@ -194,6 +204,7 @@ function SidebarGroup({ items, collapsed }: { items: readonly { to: string; labe
   );
 }
 
+
 function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const { theme, toggle } = useThemeStore();
   const operator = useOperatorStore((s) => s.operator);
@@ -204,7 +215,7 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const isDashboard = pathname === "/dashboard" || pathname === "/";
 
   return (
-    <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[color:var(--border-card)] bg-[color:var(--navy-surface)]/85 px-4 py-3 backdrop-blur-xl md:px-6">
+    <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[color:var(--border-card)] bg-[color:var(--bg-app)]/70 px-4 py-3 backdrop-blur-xl md:px-6">
       <button onClick={onToggleSidebar} className="grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)] md:hidden" aria-label="Menu">
         <PanelLeftOpen className="size-4" />
       </button>
@@ -298,7 +309,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={qc}>
       <RouteProgress />
-      <div className="min-h-screen">
+      <div className="min-h-screen app-canvas">
         {/* desktop sidebar */}
         <div className="hidden md:block">
           <Sidebar collapsed={collapsed} onToggle={toggleCollapsed} />
@@ -306,19 +317,20 @@ function RootComponent() {
         {/* mobile drawer */}
         {mobileOpen && (
           <>
-            <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={() => setMobileOpen(false)} />
+            <div className="fixed inset-0 z-30 bg-[color:var(--modal-backdrop)] md:hidden" onClick={() => setMobileOpen(false)} />
             <div className="md:hidden">
               <Sidebar collapsed={false} onToggle={() => setMobileOpen(false)} />
             </div>
           </>
         )}
-        <div className={`transition-[padding] duration-300 ease-out ${collapsed ? "md:pl-[72px]" : "md:pl-[248px]"}`}>
+        <div className={`transition-[padding] duration-300 ease-out ${collapsed ? "md:pl-[76px]" : "md:pl-[256px]"}`}>
           <TopBar onToggleSidebar={() => setMobileOpen(true)} />
           <main key={pathname} className="route-transition">
             <Outlet />
           </main>
         </div>
       </div>
+
     </QueryClientProvider>
   );
 }
