@@ -528,3 +528,69 @@ body {
     display: none !important;
   }
 }
+
+/* ================= Kinetic layer (direção "Kinetic Interface") ================= */
+@keyframes mv3-live-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 55%, transparent); }
+  50%      { transform: scale(0.86); opacity: 0.75; box-shadow: 0 0 0 5px color-mix(in oklab, var(--success) 0%, transparent); }
+}
+@keyframes mv3-bar-grow {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+@keyframes mv3-column-grow {
+  from { transform: scaleY(0); }
+  to   { transform: scaleY(1); }
+}
+@keyframes mv3-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes mv3-sheen-sweep {
+  0%   { transform: translateX(-120%); }
+  100% { transform: translateX(220%); }
+}
+
+.animate-live-dot { animation: mv3-live-pulse 2.2s var(--ease-in-out) infinite; }
+.animate-rise { animation: mv3-rise var(--dur-slow) var(--ease-standard) both; }
+.animate-bar-grow { transform-origin: left center; animation: mv3-bar-grow var(--dur-slower) var(--ease-standard) both; }
+.animate-column-grow { transform-origin: bottom center; animation: mv3-column-grow var(--dur-slower) var(--ease-emphasized) both; }
+
+/* Brilho âmbar no canto dos painéis — decorativo, não interativo */
+.corner-glow { position: relative; isolation: isolate; }
+.corner-glow::before {
+  content: "";
+  position: absolute;
+  top: 0; right: 0;
+  width: 9rem; height: 9rem;
+  transform: translate(35%, -35%);
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in oklab, var(--gold-accent) 16%, transparent), transparent 70%);
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0.7;
+  transition: opacity var(--dur-slow) var(--ease-in-out), transform var(--dur-slow) var(--ease-standard);
+}
+.corner-glow:hover::before { opacity: 1; transform: translate(28%, -28%) scale(1.08); }
+
+/* Varredura de luz no topo do card ao passar o mouse */
+.sheen-top { position: relative; overflow: hidden; }
+.sheen-top::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  height: 1px;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, var(--gold-accent), transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+.sheen-top:hover::after { opacity: 0.9; animation: mv3-sheen-sweep 1.1s var(--ease-standard); }
+
+/* Fundo do conteúdo principal com leve gradiente diagonal */
+.app-canvas {
+  background:
+    radial-gradient(1100px 520px at 88% -12%, color-mix(in oklab, var(--gold-accent) 7%, transparent), transparent 60%),
+    linear-gradient(160deg, var(--navy-surface) 0%, var(--bg-app) 55%);
+  background-attachment: fixed;
+}
