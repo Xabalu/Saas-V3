@@ -178,7 +178,11 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
             <div className="md:col-span-2">
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">Nome</label>
               <input className="input-field" value={t.name} onChange={(e) => setT({ ...t, name: e.target.value })} />
+              <p className="mt-1 truncate text-[10px] text-[color:var(--slate-light)]">
+                {t.sourceFileName ? `Arquivo original: ${t.sourceFileName}` : "Nenhum arquivo importado ainda."}
+              </p>
             </div>
+
             <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">Tipo</label>
               <select className="input-field" value={t.type} onChange={(e) => setT({ ...t, type: e.target.value as "RN1" | "RN2" })}>
