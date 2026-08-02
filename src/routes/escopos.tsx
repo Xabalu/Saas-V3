@@ -248,6 +248,22 @@ function PropostasV3Page() {
           {/* Wrapper com scroll horizontal para preservar o A4 sem cortar */}
           <div className="a4-scroll overflow-x-auto">
             {plano ? (
+              plano.useCustomHtml && plano.customHtml?.trim() ? (
+                <div
+                  className="a4-page a4-corporate animate-fade-in"
+                  dangerouslySetInnerHTML={{
+                    __html: sanitizeHtml(
+                      applyTokens(plano.customHtml, {
+                        plano,
+                        cliente: clientDisplay,
+                        data: new Date(dataEmissao + "T00:00:00").toLocaleDateString("pt-BR"),
+                        nivel: nivelAcesso,
+                        status: statusDoc,
+                      })
+                    ),
+                  }}
+                />
+              ) : (
               <div className="a4-page a4-corporate animate-fade-in">
                 <A4Header plano={plano} nivelAcesso={nivelAcesso} dataEmissao={dataEmissao} statusDoc={statusDoc} />
                 <A4PlanBanner plano={plano} clientDisplay={clientDisplay} />
@@ -256,6 +272,7 @@ function PropostasV3Page() {
                 <A4Insight />
                 <A4Footer />
               </div>
+              )
             ) : (
               <div className="rounded-xl border border-dashed border-[color:var(--border-card)] p-10 text-center text-sm text-[color:var(--slate-light)]">
                 Selecione ou cadastre um plano comercial para gerar o documento.
