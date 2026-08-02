@@ -99,8 +99,9 @@
   --color-border: var(--border-card);
   --color-input: var(--border-card);
   --color-ring: var(--gold-accent);
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Sora", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-surface-raised: var(--surface-raised);
+  --font-sans: "Hind", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Archivo Black", "Hind", ui-sans-serif, system-ui, sans-serif;
 }
 
 html,
@@ -113,9 +114,17 @@ body {
   font-size: clamp(0.85rem, 0.8rem + 0.35vw, 1rem);
 }
 
+/* Archivo Black ships a single weight — never let synthetic bolding smear it */
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
 * {
   border-color: var(--border-card);
 }
+
 
 /* ================= Animations ================= */
 @keyframes mv3-fade-in {
