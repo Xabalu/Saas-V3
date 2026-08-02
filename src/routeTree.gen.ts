@@ -17,7 +17,6 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ClientesRouteImport } from './routes/clientes'
 import { Route as ApresentarRouteImport } from './routes/apresentar'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as TemplatesIdApresentarRouteImport } from './routes/templates.$id.apresentar'
 
 const TemplatesRoute = TemplatesRouteImport.update({
   id: '/templates',
@@ -59,11 +58,6 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TemplatesIdApresentarRoute = TemplatesIdApresentarRouteImport.update({
-  id: '/$id/apresentar',
-  path: '/$id/apresentar',
-  getParentRoute: () => TemplatesRoute,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -73,8 +67,7 @@ export interface FileRoutesByFullPath {
   '/escopos': typeof EscoposRoute
   '/nichos': typeof NichosRoute
   '/progresso': typeof ProgressoRoute
-  '/templates': typeof TemplatesRouteWithChildren
-  '/templates/$id/apresentar': typeof TemplatesIdApresentarRoute
+  '/templates': typeof TemplatesRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -84,8 +77,7 @@ export interface FileRoutesByTo {
   '/escopos': typeof EscoposRoute
   '/nichos': typeof NichosRoute
   '/progresso': typeof ProgressoRoute
-  '/templates': typeof TemplatesRouteWithChildren
-  '/templates/$id/apresentar': typeof TemplatesIdApresentarRoute
+  '/templates': typeof TemplatesRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -96,8 +88,7 @@ export interface FileRoutesById {
   '/escopos': typeof EscoposRoute
   '/nichos': typeof NichosRoute
   '/progresso': typeof ProgressoRoute
-  '/templates': typeof TemplatesRouteWithChildren
-  '/templates/$id/apresentar': typeof TemplatesIdApresentarRoute
+  '/templates': typeof TemplatesRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -110,7 +101,6 @@ export interface FileRouteTypes {
     | '/nichos'
     | '/progresso'
     | '/templates'
-    | '/templates/$id/apresentar'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -121,7 +111,6 @@ export interface FileRouteTypes {
     | '/nichos'
     | '/progresso'
     | '/templates'
-    | '/templates/$id/apresentar'
   id:
     | '__root__'
     | '/'
@@ -132,7 +121,6 @@ export interface FileRouteTypes {
     | '/nichos'
     | '/progresso'
     | '/templates'
-    | '/templates/$id/apresentar'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -143,7 +131,7 @@ export interface RootRouteChildren {
   EscoposRoute: typeof EscoposRoute
   NichosRoute: typeof NichosRoute
   ProgressoRoute: typeof ProgressoRoute
-  TemplatesRoute: typeof TemplatesRouteWithChildren
+  TemplatesRoute: typeof TemplatesRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -204,27 +192,8 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/templates/$id/apresentar': {
-      id: '/templates/$id/apresentar'
-      path: '/$id/apresentar'
-      fullPath: '/templates/$id/apresentar'
-      preLoaderRoute: typeof TemplatesIdApresentarRouteImport
-      parentRoute: typeof TemplatesRoute
-    }
   }
 }
-
-interface TemplatesRouteChildren {
-  TemplatesIdApresentarRoute: typeof TemplatesIdApresentarRoute
-}
-
-const TemplatesRouteChildren: TemplatesRouteChildren = {
-  TemplatesIdApresentarRoute: TemplatesIdApresentarRoute,
-}
-
-const TemplatesRouteWithChildren = TemplatesRoute._addFileChildren(
-  TemplatesRouteChildren,
-)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -234,7 +203,7 @@ const rootRouteChildren: RootRouteChildren = {
   EscoposRoute: EscoposRoute,
   NichosRoute: NichosRoute,
   ProgressoRoute: ProgressoRoute,
-  TemplatesRoute: TemplatesRouteWithChildren,
+  TemplatesRoute: TemplatesRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
