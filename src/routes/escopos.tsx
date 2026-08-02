@@ -478,19 +478,7 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
 
                   </div>
                 )}
-                      </div>
 
-                      <p className="mt-2 text-[10px] leading-relaxed text-[color:var(--slate-light)]">
-                        Tokens disponíveis: {HTML_TOKENS.map((t) => `{{${t}}}`).join(" · ")}. Scripts e iframes são removidos por segurança.
-                      </p>
-                    </div>
-
-                    <div className="flex justify-end gap-2">
-                      <button className="btn-ghost text-xs" onClick={() => { setEditingId(null); setDraft(null); }}>Cancelar</button>
-                      <button className="btn-gold inline-flex items-center gap-1.5 text-xs" onClick={saveDraft}><Check className="size-3.5" /> Salvar plano</button>
-                    </div>
-                  </div>
-                )}
               </div>
             );
           })}
