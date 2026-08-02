@@ -19,15 +19,18 @@ import {
   Moon,
   User,
   Sparkles,
-  PanelLeftClose,
   PanelLeftOpen,
   ChevronRight,
+  Presentation,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { useThemeStore } from "../lib/stores/theme-store";
 import { useOperatorStore } from "../lib/stores/operator-store";
+import { usePrivacyStore } from "../lib/stores/privacy-store";
 import { ensureSeed } from "../lib/db";
 
 const NO_FOUC = `(function(){try{var t=localStorage.getItem('mv3-theme')||'dark';if(t==='light')document.documentElement.classList.add('light-theme');var c=localStorage.getItem('mv3-sidebar');if(c==='1')document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})();`;
@@ -102,7 +105,10 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 const NAV_TOP = [{ to: "/dashboard", label: "Visão Geral", icon: Home }] as const;
-const NAV_EXTERNO = [{ to: "/progresso", label: "Clientes V3", icon: KanbanSquare, badge: "Pipeline" }] as const;
+const NAV_EXTERNO = [
+  { to: "/progresso", label: "Clientes V3", icon: KanbanSquare, badge: "Pipeline" },
+  { to: "/apresentar", label: "Modo Palco", icon: Presentation, badge: "Ao vivo" },
+] as const;
 const NAV_INTERNO = [
   { to: "/escopos", label: "Propostas V3", icon: FileText },
   { to: "/nichos", label: "Nichos V3", icon: BookOpen },
