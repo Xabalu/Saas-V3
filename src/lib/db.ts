@@ -221,13 +221,36 @@ export const DEFAULT_COLUMNS: Omit<PipelineColumn, "id">[] = [
   { key: "proposta_analise", label: "ANÁLISE PPT", color: "#f59e0b", order: 3 },
   { key: "contrato_analise", label: "ANÁLISE CTT", color: "#f97316", order: 4 },
   { key: "cliente", label: "CLIENTE ATIVO", color: "#10b981", order: 5 },
-  { key: "proposta_excluida", label: "PPT EXCLUÍDA", color: "#64748b", order: 6 },
-  { key: "proposta_recusada", label: "PPT RECUSADA", color: "#ef4444", order: 7 },
+  { key: "upsell", label: "FILA DE UPSELL", color: "#eab308", order: 6 },
+  { key: "proposta_excluida", label: "PPT EXCLUÍDA", color: "#64748b", order: 7 },
+  { key: "proposta_recusada", label: "PPT RECUSADA", color: "#ef4444", order: 8 },
+];
+
+/** Tabela Oficial de Planos V3 — usada como seed e no "Restaurar tabela oficial". */
+export const DEFAULT_PLANOS_V3: Omit<PlanoComercial, "id">[] = [
+  { code: "PLANO 10", name: "V3 Google Dominante", subtitle: "Unidade Individual", variant: "google", multi: false, tagline: "Exclusivo Google Ads", price: 1897, setup: 1500, assessoria: 997, combustivelGoogle: 900, combustivelMeta: 0, order: 0, isDefault: false },
+  { code: "PLANO 11", name: "V3 Google Dominante Multiunidade", subtitle: "Matriz + 1 Unidade", variant: "google", multi: true, tagline: "Exclusivo Google Ads (Multiunidade)", price: 3467, setup: 2500, assessoria: 1867, combustivelGoogle: 1600, combustivelMeta: 0, order: 1, isDefault: false },
+  { code: "PLANO 20", name: "V3 Meta Dominante", subtitle: "Unidade Individual", variant: "meta", multi: false, tagline: "Exclusivo Meta Ads", price: 1897, setup: 1500, assessoria: 997, combustivelGoogle: 0, combustivelMeta: 900, order: 2, isDefault: false },
+  { code: "PLANO 21", name: "V3 Meta Dominante", subtitle: "Multiunidade (Matriz + 1 Unidade)", variant: "meta", multi: true, tagline: "Exclusivo Meta Ads (Multiunidade)", price: 3467, setup: 2500, assessoria: 1867, combustivelGoogle: 0, combustivelMeta: 1600, order: 3, isDefault: false },
+  { code: "PLANO 01", name: "V3 Absoluto Dominante", subtitle: "Unidade Individual", variant: "absoluto", multi: false, tagline: "Google + Meta (Unidade Única)", price: 3467, setup: 2500, assessoria: 1867, combustivelGoogle: 800, combustivelMeta: 800, order: 4, isDefault: true },
+  { code: "PLANO 02", name: "V3 Absoluto Dominante Multiunidade", subtitle: "Matriz + 1 Unidade", variant: "absoluto", multi: true, tagline: "Google + Meta (Multiunidade)", price: 6607, setup: 4500, assessoria: 3467, combustivelGoogle: 1600, combustivelMeta: 1600, order: 5, isDefault: false },
 ];
 
 async function seed() {
   const colCount = await db.pipelineColumns.count();
   if (colCount === 0) await db.pipelineColumns.bulkAdd(DEFAULT_COLUMNS as PipelineColumn[]);
+  else {
+    const hasUpsell = await db.pipelineColumns.where("key").equals("upsell").count();
+    if (!hasUpsell) {
+      const upsell = DEFAULT_COLUMNS.find((c) => c.key === "upsell")!;
+      const maxOrder = (await db.pipelineColumns.orderBy("order").last())?.order ?? 0;
+      await db.pipelineColumns.add({ ...upsell, order: maxOrder + 1 } as PipelineColumn);
+    }
+  }
+
+  const planosV3Count = await db.planosComerciais.count();
+  if (planosV3Count === 0) await db.planosComerciais.bulkAdd(DEFAULT_PLANOS_V3 as PlanoComercial[]);
+
 
   const nicheCount = await db.niches.count();
   if (nicheCount === 0) {
