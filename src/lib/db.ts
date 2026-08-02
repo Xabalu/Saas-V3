@@ -44,17 +44,25 @@ export interface Client {
 export interface NicheQuestion {
   id: string;
   title: string;
-  text: string;
-  active: boolean;
+  body: string;
+  enabled: boolean;
+  order: number;
+  questionNumber: number;
+  slideNumber?: number;
 }
 
 export interface Niche {
   id?: number;
   name: string;
+  slug: string;
   description?: string;
+  rawMarkdown?: string;
+  systemInstructions?: string;
   questions: NicheQuestion[];
   createdAt: number;
+  updatedAt?: number;
 }
+
 
 export interface Slide {
   id: string;
@@ -103,8 +111,37 @@ class MethodDB extends Dexie {
       pipelineColumns: "++id, key, order",
       planosEscopos: "++id, name, isDefault",
     });
+    this.version(2)
+      .stores({
+        niches: "++id, name, slug, createdAt, updatedAt",
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table("niches")
+          .toCollection()
+          .modify((n: any) => {
+            n.slug =
+              n.slug ??
+              String(n.name ?? "")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-+|-+$/g, "");
+            n.updatedAt = n.updatedAt ?? n.createdAt ?? Date.now();
+            n.questions = (n.questions ?? []).map((q: any, i: number) => ({
+              id: q.id ?? crypto.randomUUID(),
+              title: q.title ?? "",
+              body: q.body ?? q.text ?? "",
+              enabled: q.enabled ?? q.active ?? true,
+              order: q.order ?? i,
+              questionNumber: q.questionNumber ?? i + 1,
+            }));
+          });
+      });
   }
 }
+
 
 export const db = new MethodDB();
 
@@ -126,37 +163,44 @@ async function seed() {
   const nicheCount = await db.niches.count();
   if (nicheCount === 0) {
     const now = Date.now();
+    const q = (title: string, body: string, i: number): NicheQuestion => ({
+      id: crypto.randomUUID(),
+      title,
+      body,
+      enabled: true,
+      order: i,
+      questionNumber: i + 1,
+    });
+    const mk = (name: string, slug: string, description: string, pairs: [string, string][]): Niche => {
+      const questions = pairs.map(([t, b], i) => q(t, b, i));
+      return {
+        name,
+        slug,
+        description,
+        createdAt: now,
+        updatedAt: now,
+        systemInstructions: "",
+        rawMarkdown: questions.map((x, i) => `## Pergunta ${i + 1}: ${x.title}\n${x.body}`).join("\n\n") + "\n",
+        questions,
+      };
+    };
     await db.niches.bulkAdd([
-      {
-        name: "Odontologia",
-        description: "Clínicas odontológicas e consultórios",
-        createdAt: now,
-        questions: [
-          { id: crypto.randomUUID(), title: "Especialidades", text: "Quais especialidades sua clínica oferece hoje?", active: true },
-          { id: crypto.randomUUID(), title: "Ticket médio", text: "Qual o ticket médio por paciente?", active: true },
-          { id: crypto.randomUUID(), title: "Origem de pacientes", text: "De onde vêm hoje os seus pacientes?", active: true },
-        ],
-      },
-      {
-        name: "Estética",
-        description: "Clínicas de estética e beleza",
-        createdAt: now,
-        questions: [
-          { id: crypto.randomUUID(), title: "Serviços top", text: "Quais os 3 serviços mais vendidos?", active: true },
-          { id: crypto.randomUUID(), title: "Recompra", text: "Qual a taxa de recompra dos clientes?", active: true },
-        ],
-      },
-      {
-        name: "Direito",
-        description: "Escritórios de advocacia",
-        createdAt: now,
-        questions: [
-          { id: crypto.randomUUID(), title: "Áreas de atuação", text: "Quais são as áreas do escritório?", active: true },
-          { id: crypto.randomUUID(), title: "Honorários", text: "Como são estruturados os honorários?", active: true },
-        ],
-      },
+      mk("Odontologia", "odontologia", "Clínicas odontológicas e consultórios", [
+        ["Especialidades", "Quais especialidades sua clínica oferece hoje?"],
+        ["Ticket médio", "Qual o ticket médio por paciente?"],
+        ["Origem de pacientes", "De onde vêm hoje os seus pacientes?"],
+      ]),
+      mk("Estética", "estetica", "Clínicas de estética e beleza", [
+        ["Serviços top", "Quais os 3 serviços mais vendidos?"],
+        ["Recompra", "Qual a taxa de recompra dos clientes?"],
+      ]),
+      mk("Direito", "direito", "Escritórios de advocacia", [
+        ["Áreas de atuação", "Quais são as áreas do escritório?"],
+        ["Honorários", "Como são estruturados os honorários?"],
+      ]),
     ]);
   }
+
 
   const tplCount = await db.templates.count();
   if (tplCount === 0) {
