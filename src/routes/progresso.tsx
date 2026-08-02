@@ -279,47 +279,104 @@ function NewDropdown({ onPick }: { onPick: (k: "lead" | "cliente") => void }) {
   );
 }
 
-function HoverArrow({ direction, scrollRef }: { direction: "left" | "right"; scrollRef: React.RefObject<HTMLDivElement | null> }) {
-  const [show, setShow] = useState(false);
+function EdgeScroller({ direction, scrollRef }: { direction: "left" | "right"; scrollRef: React.RefObject<HTMLDivElement | null> }) {
+  const [canScroll, setCanScroll] = useState(false);
+  const rafRef = useRef<number | null>(null);
+  const speedRef = useRef(0);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const check = () => setShow(el.scrollWidth > el.clientWidth);
+    const check = () => {
+      const overflow = el.scrollWidth - el.clientWidth;
+      if (overflow <= 4) return setCanScroll(false);
+      setCanScroll(direction === "left" ? el.scrollLeft > 4 : el.scrollLeft < overflow - 4);
+    };
     check();
+    el.addEventListener("scroll", check, { passive: true });
     const ro = new ResizeObserver(check);
     ro.observe(el);
-    // Also react to children being added/removed (new columns/cards) which
-    // changes scrollWidth without triggering ResizeObserver on the container.
     const mo = new MutationObserver(check);
     mo.observe(el, { childList: true, subtree: true });
-    return () => { ro.disconnect(); mo.disconnect(); };
-  }, [scrollRef]);
-  if (!show) return null;
+    return () => { el.removeEventListener("scroll", check); ro.disconnect(); mo.disconnect(); };
+  }, [scrollRef, direction]);
+
+  const stop = () => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+    speedRef.current = 0;
+  };
+  useEffect(() => stop, []);
+
+  const start = () => {
+    if (rafRef.current !== null) return;
+    const step = () => {
+      const el = scrollRef.current;
+      if (!el) return stop();
+      // Aceleração suave: começa lento e atinge a velocidade máxima em ~300ms.
+      speedRef.current = Math.min(18, speedRef.current + 1.2);
+      el.scrollLeft += direction === "left" ? -speedRef.current : speedRef.current;
+      rafRef.current = requestAnimationFrame(step);
+    };
+    rafRef.current = requestAnimationFrame(step);
+  };
+
+  const page = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: (direction === "left" ? -1 : 1) * Math.round(el.clientWidth * 0.8), behavior: "smooth" });
+  };
+
   const Icon = direction === "left" ? ChevronLeft : ChevronRight;
   return (
     <button
-      onMouseEnter={() => {
-        const el = scrollRef.current; if (!el) return;
-        const id = setInterval(() => el.scrollBy({ left: direction === "left" ? -20 : 20, behavior: "auto" }), 16);
-        (window as any).__kbTimer = id;
-      }}
-      onMouseLeave={() => clearInterval((window as any).__kbTimer)}
-      className={`absolute top-1/2 z-20 grid size-10 -translate-y-1/2 place-items-center rounded-full border border-[color:var(--border-glass)] bg-[color:var(--navy-surface)]/90 text-[color:var(--gold-accent)] shadow-lg backdrop-blur ${direction === "left" ? "left-1" : "right-1"}`}
-      aria-label={direction === "left" ? "Rolar para esquerda" : "Rolar para direita"}
+      type="button"
+      data-active={canScroll}
+      aria-hidden={!canScroll}
+      tabIndex={canScroll ? 0 : -1}
+      className={`kb-edge kb-edge--${direction}`}
+      style={{ pointerEvents: canScroll ? "auto" : "none" }}
+      onMouseEnter={start}
+      onMouseLeave={stop}
+      onBlur={stop}
+      onClick={() => { stop(); page(); }}
+      aria-label={direction === "left" ? "Rolar funil para a esquerda" : "Rolar funil para a direita"}
     >
-      <Icon className="size-5" />
+      <span className="kb-edge__btn">
+        <Icon className="size-5" />
+      </span>
     </button>
   );
 }
 
-function Column({ stage, label, color, items, onDelete, onPresent, onScope, showPresent }: {
-  stage: StageKey; label: string; color: string; items: Client[];
-  onDelete: (id: number) => void; onPresent: (c: Client) => void; onScope: (c: Client) => void; showPresent: boolean;
-}) {
-  const { setNodeRef, isOver } = useDroppable({ id: `col:${stage}` });
+type ColumnProps = {
+  stage: StageKey;
+  label: string;
+  color: string;
+  items: Client[];
+  isOver: boolean;
+  draggingFrom: StageKey | null;
+  landedId: number | null;
+  onDelete: (id: number) => void;
+  onPresent: (c: Client) => void;
+  onScope: (c: Client) => void;
+  onFinishOneOff: (c: Client) => void;
+  onConvertUpsell: (c: Client) => void;
+  showPresent: boolean;
+};
+
+function Column({ stage, label, color, items, isOver, draggingFrom, landedId, onDelete, onPresent, onScope, onFinishOneOff, onConvertUpsell, showPresent }: ColumnProps) {
+  const { setNodeRef } = useDroppable({ id: `col:${stage}` });
   const total = items.reduce((s, c) => s + (c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0), 0);
+  const landedHere = landedId != null && items.some((c) => c.id === landedId);
+  const willReceive = isOver && draggingFrom !== null && draggingFrom !== stage;
   return (
-    <div ref={setNodeRef} className={`flex w-[280px] shrink-0 flex-col rounded-xl border bg-[color:var(--navy-surface)] transition ${isOver ? "border-[color:var(--gold-accent)]" : "border-[color:var(--border-card)]"}`}>
+    <div
+      ref={setNodeRef}
+      data-over={isOver ? "true" : "false"}
+      data-dropping={landedHere ? "true" : "false"}
+      className="kb-column flex w-[280px] shrink-0 flex-col rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-surface)]"
+    >
       <div className="flex items-center justify-between border-b border-[color:var(--border-card)] px-3 py-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <span className="size-2 shrink-0 rounded-full" style={{ background: color }} />
@@ -330,40 +387,84 @@ function Column({ stage, label, color, items, onDelete, onPresent, onScope, show
       <div className="px-3 py-1.5 text-[10px] text-[color:var(--slate-light)]">Total: <span className="font-semibold text-[color:var(--text-main)]">{brl(total)}</span></div>
       <SortableContext items={items.map((i) => i.id!)} strategy={verticalListSortingStrategy}>
         <div className="flex max-h-[calc(100vh-260px)] flex-col gap-2 overflow-y-auto px-2 pb-2 scrollbar-hidden">
+          {willReceive && (
+            <div className="kb-dropzone" aria-live="polite">
+              <MoveRight className="size-3.5" /> Mover para {label}
+            </div>
+          )}
           {items.map((c) => (
-            <SortableCard key={c.id} client={c} onDelete={onDelete} onPresent={onPresent} onScope={onScope} showPresent={showPresent} />
+            <SortableCard
+              key={c.id}
+              client={c}
+              landed={landedId === c.id}
+              onDelete={onDelete}
+              onPresent={onPresent}
+              onScope={onScope}
+              onFinishOneOff={onFinishOneOff}
+              onConvertUpsell={onConvertUpsell}
+              showPresent={showPresent}
+            />
           ))}
-          {items.length === 0 && <div className="rounded-md border border-dashed border-[color:var(--border-card)] p-4 text-center text-xs text-[color:var(--slate-light)]">Solte um card aqui</div>}
+          {items.length === 0 && !willReceive && (
+            <div className="rounded-md border border-dashed border-[color:var(--border-card)] p-4 text-center text-xs text-[color:var(--slate-light)]">Solte um card aqui</div>
+          )}
         </div>
       </SortableContext>
     </div>
   );
 }
 
-function SortableCard(props: { client: Client; onDelete: (id: number) => void; onPresent: (c: Client) => void; onScope: (c: Client) => void; showPresent: boolean }) {
+type CardActions = {
+  onDelete?: (id: number) => void;
+  onPresent?: (c: Client) => void;
+  onScope?: (c: Client) => void;
+  onFinishOneOff?: (c: Client) => void;
+  onConvertUpsell?: (c: Client) => void;
+  showPresent?: boolean;
+};
+
+function SortableCard(props: CardActions & { client: Client; landed?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: props.client.id! });
-  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 };
+  const style = { transform: CSS.Transform.toString(transform), transition };
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
+    <div ref={setNodeRef} style={style} {...attributes} {...listeners} className={`kb-card ${isDragging ? "kb-card--ghost" : ""} ${props.landed ? "kb-card--landed" : ""}`}>
       <ClientCard {...props} />
     </div>
   );
 }
 
-function ClientCard({ client, onDelete, onPresent, onScope, showPresent, dragging }: { client: Client; onDelete?: (id: number) => void; onPresent?: (c: Client) => void; onScope?: (c: Client) => void; showPresent?: boolean; dragging?: boolean }) {
+function daysLeft(due?: number) {
+  if (!due) return null;
+  return Math.ceil((due - Date.now()) / 86400000);
+}
+
+function ClientCard({ client, onDelete, onPresent, onScope, onFinishOneOff, onConvertUpsell, showPresent, dragging }: CardActions & { client: Client; dragging?: boolean }) {
+  const isTransactional = client.revenueType === "transactional";
   const isClient = client.stage === "cliente";
-  const value = client.closedValue ?? client.proposalValue ?? client.estimatedValue ?? 0;
+  const inUpsell = client.stage === "upsell";
+  const value = isTransactional && !isClient ? (client.oneOffValue ?? 0) : (client.closedValue ?? client.proposalValue ?? client.estimatedValue ?? 0);
+  const sla = daysLeft(client.upsellDueAt);
+
+  const badge = inUpsell
+    ? { label: "Fila de Upsell", color: "var(--warning, #eab308)" }
+    : isTransactional
+      ? { label: "Transacional", color: "var(--info)" }
+      : isClient
+        ? { label: "Cliente Ativo", color: "var(--success)" }
+        : { label: "Lead", color: "var(--gold-accent)" };
+
   return (
-    <div className={`glass-card select-none p-3 ${dragging ? "gold-glow" : ""}`}>
+    <div className={`glass-card select-none p-3 ${dragging ? "kb-card--overlay gold-glow" : ""}`}>
       <div className="mb-1.5 flex items-center justify-between">
         <span
-          className="rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider"
-          style={{ background: isClient ? "color-mix(in oklab, var(--success) 25%, transparent)" : "color-mix(in oklab, var(--gold-accent) 25%, transparent)", color: isClient ? "var(--success)" : "var(--gold-accent)" }}
+          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider"
+          style={{ background: `color-mix(in oklab, ${badge.color} 22%, transparent)`, color: badge.color }}
         >
-          {isClient ? "Cliente Ativo" : "Lead"}
+          {inUpsell ? <ArrowUpRight className="size-2.5" /> : isTransactional ? <Zap className="size-2.5" /> : isClient ? <Repeat className="size-2.5" /> : null}
+          {badge.label}
         </span>
         {onDelete && (
-          <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onDelete(client.id!)} className="text-[color:var(--slate-light)] hover:text-[color:var(--danger)]" aria-label="Excluir">
+          <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onDelete(client.id!)} className="text-[color:var(--slate-light)] transition hover:text-[color:var(--danger)]" aria-label="Excluir">
             <Trash2 className="size-3.5" />
           </button>
         )}
@@ -371,22 +472,50 @@ function ClientCard({ client, onDelete, onPresent, onScope, showPresent, draggin
       <div data-private className="truncate text-sm font-semibold">{client.name}</div>
       {client.company && <div data-private className="truncate text-xs text-[color:var(--slate-light)]">{client.company}</div>}
       {value > 0 && (
-        <div className="mt-2 inline-flex rounded-md bg-[color:var(--navy-deep)] px-2 py-1 text-xs font-semibold text-[color:var(--gold-accent)]">{brl(value)}</div>
+        <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-[color:var(--navy-deep)] px-2 py-1 text-xs font-semibold text-[color:var(--gold-accent)]">
+          {brl(value)}
+          <span className="text-[9px] font-bold uppercase tracking-wider text-[color:var(--slate-light)]">{isTransactional && !isClient ? "pontual" : "/mês"}</span>
+        </div>
+      )}
+      {isTransactional && client.oneOffService && (
+        <div className="mt-1.5 truncate text-[11px] text-[color:var(--slate-light)]" title={client.oneOffService}>Serviço: {client.oneOffService}</div>
+      )}
+      {inUpsell && sla !== null && (
+        <div
+          className="mt-2 flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] font-semibold"
+          style={{
+            background: sla < 0 ? "color-mix(in oklab, var(--danger) 14%, transparent)" : "color-mix(in oklab, var(--gold-accent) 12%, transparent)",
+            color: sla < 0 ? "var(--danger)" : "var(--gold-accent)",
+          }}
+        >
+          <Clock className="size-3" />
+          {sla < 0 ? `SLA vencida há ${Math.abs(sla)}d` : sla === 0 ? "SLA vence hoje" : `Contatar em ${sla}d`}
+        </div>
       )}
       {client.whatsapp && (
         <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[color:var(--slate-light)]">
           <MessageCircle className="size-3" /> {client.whatsapp}
         </div>
       )}
-      {(onPresent || onScope) && (
-        <div className="mt-3 flex gap-1.5">
+      {(onPresent || onScope || onFinishOneOff || onConvertUpsell) && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
           {showPresent && onPresent && (
-            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onPresent(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--border-glass)] px-2 py-1.5 text-[11px] font-medium text-[color:var(--gold-accent)] hover:bg-[color:var(--navy-deep)]">
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onPresent(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--border-glass)] px-2 py-1.5 text-[11px] font-medium text-[color:var(--gold-accent)] transition hover:bg-[color:var(--navy-deep)]">
               <Play className="size-3" /> Apresentar
             </button>
           )}
+          {isTransactional && isClient && onFinishOneOff && (
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onFinishOneOff(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--info)]/40 bg-[color:var(--info)]/10 px-2 py-1.5 text-[11px] font-medium text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20">
+              <CheckCircle2 className="size-3" /> Concluir entrega
+            </button>
+          )}
+          {inUpsell && onConvertUpsell && (
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onConvertUpsell(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--gold-accent)]/50 bg-[color:var(--gold-accent)]/12 px-2 py-1.5 text-[11px] font-semibold text-[color:var(--gold-accent)] transition hover:bg-[color:var(--gold-accent)]/22">
+              <ArrowUpRight className="size-3" /> Converter em MRR
+            </button>
+          )}
           {onScope && (
-            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onScope(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--border-card)] px-2 py-1.5 text-[11px] font-medium text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)]">
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onScope(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--border-card)] px-2 py-1.5 text-[11px] font-medium text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)]">
               <FileSpreadsheet className="size-3" /> Escopo
             </button>
           )}
