@@ -111,8 +111,37 @@ class MethodDB extends Dexie {
       pipelineColumns: "++id, key, order",
       planosEscopos: "++id, name, isDefault",
     });
+    this.version(2)
+      .stores({
+        niches: "++id, name, slug, createdAt, updatedAt",
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table("niches")
+          .toCollection()
+          .modify((n: any) => {
+            n.slug =
+              n.slug ??
+              String(n.name ?? "")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-+|-+$/g, "");
+            n.updatedAt = n.updatedAt ?? n.createdAt ?? Date.now();
+            n.questions = (n.questions ?? []).map((q: any, i: number) => ({
+              id: q.id ?? crypto.randomUUID(),
+              title: q.title ?? "",
+              body: q.body ?? q.text ?? "",
+              enabled: q.enabled ?? q.active ?? true,
+              order: q.order ?? i,
+              questionNumber: q.questionNumber ?? i + 1,
+            }));
+          });
+      });
   }
 }
+
 
 export const db = new MethodDB();
 
