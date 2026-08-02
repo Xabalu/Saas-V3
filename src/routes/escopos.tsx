@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useMemo, useState } from "react";
-import { Printer, RotateCcw, Settings2, FileText, User2, Calendar, ShieldCheck, ClipboardList, Layers } from "lucide-react";
+import { Printer, RotateCcw, Settings2, FileText, User2, Calendar, ShieldCheck, ClipboardList, Layers, Plus, Trash2, Star, X, Check, RefreshCw } from "lucide-react";
 import { z } from "zod";
-import { db } from "@/lib/db";
+import { db, ensureSeed, DEFAULT_PLANOS_V3, type PlanoComercial, type PlanoVariant } from "@/lib/db";
+import { useDialogs } from "@/components/app-dialogs";
+import { createPortal } from "react-dom";
+import { useEffect } from "react";
 import { brl } from "@/lib/utils/currency";
 
 export const Route = createFileRoute("/escopos")({
@@ -23,30 +26,7 @@ export const Route = createFileRoute("/escopos")({
    TABELA OFICIAL DE PLANOS V3
    ============================================================ */
 
-type Variant = "google" | "meta" | "absoluto";
-
-interface PlanoV3 {
-  code: string;              // "PLANO 10"
-  name: string;              // "V3 Google Dominante"
-  subtitle: string;          // "Unidade Individual"
-  variant: Variant;
-  multi: boolean;
-  tagline: string;           // "Exclusivo Google Ads"
-  price: number;             // mensalidade (Mesa Corrente Mínima)
-  setup: number;             // Infraestrutura estrutural
-  assessoria: number;        // Assessoria de Gestão
-  combustivelGoogle: number;
-  combustivelMeta: number;
-}
-
-const PLANOS: PlanoV3[] = [
-  { code: "PLANO 10", name: "V3 Google Dominante", subtitle: "Unidade Individual", variant: "google", multi: false, tagline: "Exclusivo Google Ads", price: 1897, setup: 1500, assessoria: 997, combustivelGoogle: 900, combustivelMeta: 0 },
-  { code: "PLANO 11", name: "V3 Google Dominante Multiunidade", subtitle: "Matriz + 1 Unidade", variant: "google", multi: true, tagline: "Exclusivo Google Ads (Multiunidade)", price: 3467, setup: 2500, assessoria: 1867, combustivelGoogle: 1600, combustivelMeta: 0 },
-  { code: "PLANO 20", name: "V3 Meta Dominante", subtitle: "Unidade Individual", variant: "meta", multi: false, tagline: "Exclusivo Meta Ads", price: 1897, setup: 1500, assessoria: 997, combustivelGoogle: 0, combustivelMeta: 900 },
-  { code: "PLANO 21", name: "V3 Meta Dominante", subtitle: "Multiunidade (Matriz + 1 Unidade)", variant: "meta", multi: true, tagline: "Exclusivo Meta Ads (Multiunidade)", price: 3467, setup: 2500, assessoria: 1867, combustivelGoogle: 0, combustivelMeta: 1600 },
-  { code: "PLANO 01", name: "V3 Absoluto Dominante", subtitle: "Unidade Individual", variant: "absoluto", multi: false, tagline: "Google + Meta (Unidade Única)", price: 3467, setup: 2500, assessoria: 1867, combustivelGoogle: 800, combustivelMeta: 800 },
-  { code: "PLANO 02", name: "V3 Absoluto Dominante Multiunidade", subtitle: "Matriz + 1 Unidade", variant: "absoluto", multi: true, tagline: "Google + Meta (Multiunidade)", price: 6607, setup: 4500, assessoria: 3467, combustivelGoogle: 1600, combustivelMeta: 1600 },
-];
+type PlanoV3 = PlanoComercial;
 
 const NIVEIS_ACESSO = ["Restrito / Corporativo", "Confidencial", "Público"] as const;
 const STATUS_DOC = ["Tabela Oficial V3", "Proposta em Análise", "Versão Preliminar"] as const;
@@ -67,9 +47,19 @@ function PropostasV3Page() {
   const [dataEmissao, setDataEmissao] = useState<string>(new Date().toISOString().slice(0, 10));
   const [nivelAcesso, setNivelAcesso] = useState<string>(NIVEIS_ACESSO[0]);
   const [statusDoc, setStatusDoc] = useState<string>(STATUS_DOC[0]);
-  const [planoCode, setPlanoCode] = useState<string>(DEFAULT_CODE);
+  const [planoCode, setPlanoCode] = useState<string>("");
+  const [managing, setManaging] = useState(false);
 
-  const plano = useMemo(() => PLANOS.find((p) => p.code === planoCode) ?? PLANOS[0], [planoCode]);
+  useEffect(() => { ensureSeed(); }, []);
+  const planos = useLiveQuery(() => db.planosComerciais.orderBy("order").toArray(), []) ?? [];
+
+  useEffect(() => {
+    if (!planos.length) return;
+    if (planos.some((p) => p.code === planoCode)) return;
+    setPlanoCode((planos.find((p) => p.isDefault) ?? planos.find((p) => p.code === DEFAULT_CODE) ?? planos[0]).code);
+  }, [planos, planoCode]);
+
+  const plano = useMemo(() => planos.find((p) => p.code === planoCode) ?? planos[0], [planos, planoCode]);
   const client = selectedClientId ? clients.find((c) => c.id === selectedClientId) : preSelected;
   const clientDisplay = companyName.trim() || client?.company || client?.name || "";
 
@@ -78,7 +68,7 @@ function PropostasV3Page() {
     setDataEmissao(new Date().toISOString().slice(0, 10));
     setNivelAcesso(NIVEIS_ACESSO[0]);
     setStatusDoc(STATUS_DOC[0]);
-    setPlanoCode(DEFAULT_CODE);
+    setPlanoCode((planos.find((p) => p.isDefault) ?? planos[0])?.code ?? DEFAULT_CODE);
   };
 
   return (
@@ -156,13 +146,13 @@ function PropostasV3Page() {
           <section className="rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-surface)] p-5">
             <div className="mb-4 flex items-center justify-between">
               <SectionTitle number="2" label="Seleção do Plano Comercial" inline />
-              <button className="btn-ghost press inline-flex items-center gap-1.5 text-xs">
+              <button onClick={() => setManaging(true)} className="btn-ghost press inline-flex items-center gap-1.5 text-xs">
                 <Settings2 className="size-3.5" /> Gerenciar Planos
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-3 stagger-children">
-              {PLANOS.map((p) => {
+              {planos.map((p) => {
                 const active = p.code === planoCode;
                 return (
                   <button
@@ -180,6 +170,7 @@ function PropostasV3Page() {
                         ? "border-[color:var(--gold-accent)] text-[color:var(--gold-accent)]"
                         : "border-[color:var(--border-card)] text-[color:var(--slate-light)]"
                     }`}>{p.code}</div>
+                    {p.isDefault && <span className="ml-1.5 align-middle text-[9px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Padrão</span>}
                     <div className="mt-2 font-display text-[13px] font-bold leading-snug text-[color:var(--text-main)]">
                       {p.name} — {p.subtitle}
                     </div>
@@ -191,6 +182,11 @@ function PropostasV3Page() {
                   </button>
                 );
               })}
+              {planos.length === 0 && (
+                <p className="col-span-2 rounded-lg border border-dashed border-[color:var(--border-card)] p-5 text-center text-xs text-[color:var(--slate-light)]">
+                  Nenhum plano cadastrado. Abra “Gerenciar Planos” para criar ou restaurar a tabela oficial V3.
+                </p>
+              )}
             </div>
           </section>
         </div>
