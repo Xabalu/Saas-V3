@@ -17,7 +17,7 @@ import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { ChevronLeft, ChevronRight, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight } from "lucide-react";
 
-import { db, ensureSeed, type Client, type StageKey } from "@/lib/db";
+import { db, ensureSeed, type Client, type StageKey, type RevenueType } from "@/lib/db";
 import { useDialogs } from "@/components/app-dialogs";
 import { useOperatorStore } from "@/lib/stores/operator-store";
 import { brl, parseBRLInput } from "@/lib/utils/currency";
@@ -630,6 +630,8 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
   const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
   const operator = useOperatorStore((s) => s.operator);
   const [f, setF] = useState<Partial<Client>>({ responsible: operator });
+  const [revenueType, setRevenueType] = useState<RevenueType>("recurring");
+  const isOneOff = kind === "cliente" && revenueType === "transactional";
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -640,6 +642,8 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
     if (!f.name?.trim()) e.name = "Nome é obrigatório";
     if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) e.email = "E-mail inválido";
     if (kind === "cliente" && !f.cpfCnpj?.trim()) e.cpfCnpj = "CNPJ/CPF é obrigatório para cliente ativo";
+    if (isOneOff && !f.oneOffService?.trim()) e.oneOffService = "Descreva o serviço pontual vendido";
+    if (isOneOff && !f.oneOffValue) e.oneOffValue = "Informe o valor da venda pontual";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -661,10 +665,28 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
       nicheId: f.nicheId || undefined,
       responsible: f.responsible?.trim() || operator,
       estimatedValue: kind === "lead" ? f.estimatedValue : undefined,
-      closedValue: kind === "cliente" ? f.closedValue : undefined,
+      closedValue: kind === "cliente" && !isOneOff ? f.closedValue : undefined,
+      revenueType: kind === "lead" ? "recurring" : revenueType,
+      lifecycleStage:
+        kind === "lead" ? "lead" : isOneOff ? "transactional_customer" : "recurring_customer",
+      oneOffService: isOneOff ? f.oneOffService?.trim() : undefined,
+      oneOffValue: isOneOff ? f.oneOffValue : undefined,
+      oneOffAt: isOneOff ? now : undefined,
+      upsellDueAt: isOneOff ? now + UPSELL_SLA_DAYS * 86400000 : undefined,
       stage: kind === "lead" ? "lead" : "cliente",
       order: now,
-      history: [{ at: now, operator, action: kind === "lead" ? "Novo lead criado" : "Novo cliente ativo criado" }],
+      history: [
+        {
+          at: now,
+          operator,
+          action:
+            kind === "lead"
+              ? "Novo lead criado"
+              : isOneOff
+                ? "Novo cliente transacional criado"
+                : "Novo cliente ativo criado",
+        },
+      ],
       createdAt: now,
       updatedAt: now,
     };
@@ -689,7 +711,7 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
   return (
     <Modal
       title={isLead ? "Cadastrar Novo Lead" : "Cadastrar Novo Cliente"}
-      subtitle={isLead ? "Entra direto na coluna Qualificação do funil." : "Entra direto como Cliente Ativo."}
+      subtitle={isLead ? "Entra direto na coluna Qualificação do funil." : isOneOff ? "Venda pontual: entra como Cliente Ativo e gera fila de upsell." : "Entra direto como Cliente Ativo com receita recorrente."}
       onClose={onClose}
       wide
       footer={
@@ -736,6 +758,24 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
         </FieldGroup>
 
         <FieldGroup title="Comercial">
+          {!isLead && (
+            <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <RevenueTypeOption
+                active={revenueType === "recurring"}
+                onClick={() => setRevenueType("recurring")}
+                icon={<Repeat className="size-3.5" />}
+                title="Receita recorrente"
+                description="Gestão de tráfego — soma no MRR do mês."
+              />
+              <RevenueTypeOption
+                active={revenueType === "transactional"}
+                onClick={() => setRevenueType("transactional")}
+                icon={<Zap className="size-3.5" />}
+                title="Cliente transacional"
+                description="Serviço pontual (isca) — soma como extra e vira upsell."
+              />
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Nicho">
               <SelectField
@@ -751,12 +791,27 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
               <Field label="Valor Estimado">
                 <CurrencyInput value={f.estimatedValue} onChange={(v) => setF({ ...f, estimatedValue: v })} />
               </Field>
+            ) : isOneOff ? (
+              <Field label="Valor da venda pontual" required error={errors.oneOffValue}>
+                <CurrencyInput value={f.oneOffValue} onChange={(v) => setF({ ...f, oneOffValue: v })} />
+              </Field>
             ) : (
-              <Field label="Valor Real Fechado">
+              <Field label="Valor Real Fechado (mensal)">
                 <CurrencyInput value={f.closedValue} onChange={(v) => setF({ ...f, closedValue: v })} />
               </Field>
             )}
+            {isOneOff && (
+              <Field label="Serviço pontual" required error={errors.oneOffService}>
+                <input className="input-field" placeholder="Ex.: Criação da Ficha do Google" value={f.oneOffService ?? ""} onChange={(e) => setF({ ...f, oneOffService: e.target.value })} />
+              </Field>
+            )}
           </div>
+          {isOneOff && (
+            <p className="mt-3 flex items-start gap-1.5 rounded-md border border-[color:var(--info)]/35 bg-[color:var(--info)]/10 p-2.5 text-[11px] text-[color:var(--info)]">
+              <Zap className="mt-0.5 size-3 shrink-0" />
+              Receita pontual não entra no MRR: aparece no Dashboard como “+ extras do mês” e abre uma SLA de {UPSELL_SLA_DAYS} dias na Fila de Upsell.
+            </p>
+          )}
         </FieldGroup>
       </div>
     </Modal>
@@ -842,4 +897,63 @@ declare module "@tanstack/react-router" {
   interface FileRoutesByPath {
     "/escopos": { id: "/escopos"; path: "/escopos"; fullPath: "/escopos" };
   }
+}
+
+function RevenueTypeOption({ active, onClick, icon, title, description }: { active: boolean; onClick: () => void; icon: React.ReactNode; title: string; description: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`rounded-lg border p-3 text-left transition ${
+        active
+          ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/10"
+          : "border-[color:var(--border-card)] hover:border-[color:var(--border-glass)] hover:bg-[color:var(--navy-deep)]"
+      }`}
+    >
+      <span className={`flex items-center gap-1.5 text-xs font-bold ${active ? "text-[color:var(--gold-accent)]" : "text-[color:var(--text-main)]"}`}>
+        {icon} {title}
+      </span>
+      <span className="mt-1 block text-[11px] leading-snug text-[color:var(--slate-light)]">{description}</span>
+    </button>
+  );
+}
+
+function UpsellConvertModal({ client, onClose, onConfirm }: { client: Client; onClose: () => void; onConfirm: (mrr: number) => void | Promise<void> }) {
+  const [mrr, setMrr] = useState<number | undefined>(client.closedValue ?? undefined);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Modal
+      title="Converter upsell em contrato recorrente"
+      subtitle={`${client.name} deixa a fila de upsell e passa a compor o MRR.`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn-ghost" onClick={onClose}>Cancelar</button>
+          <button
+            className="btn-gold"
+            onClick={() => {
+              if (!mrr) return setError("Informe o valor mensal do contrato.");
+              void onConfirm(mrr);
+            }}
+          >
+            Converter em MRR
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {client.oneOffService && (
+          <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-3 text-xs text-[color:var(--slate-light)]">
+            Entrada pela isca: <span className="font-semibold text-[color:var(--text-main)]">{client.oneOffService}</span>
+            {client.oneOffValue ? <> · {brl(client.oneOffValue)} pontual</> : null}
+          </div>
+        )}
+        <Field label="Mensalidade do contrato de tráfego" required error={error ?? undefined}>
+          <CurrencyInput value={mrr} onChange={(v) => { setMrr(v); setError(null); }} />
+        </Field>
+        <p className="text-[11px] text-[color:var(--slate-light)]">A receita pontual já registrada permanece no histórico do mês em que foi faturada.</p>
+      </div>
+    </Modal>
+  );
 }
