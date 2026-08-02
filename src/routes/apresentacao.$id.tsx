@@ -142,7 +142,8 @@ function PresenterPage() {
     );
   }
 
-  const current = slides[i];
+  const currentItem = items[i];
+  const current = currentItem?.data;
 
   return (
     <div ref={rootRef} className="relative min-h-screen bg-[color:var(--bg-app)]">
