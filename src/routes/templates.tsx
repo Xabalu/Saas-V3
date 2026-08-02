@@ -145,8 +145,15 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">Perguntas após slide #</label>
-              <input type="number" min={0} max={t.slides.length + 1} className="input-field" value={t.questionInsertAfterSlide} onChange={(e) => setT({ ...t, questionInsertAfterSlide: Number(e.target.value) })} />
-              <p className="mt-1 text-[10px] text-[color:var(--slate-light)]">0 = antes de tudo · {t.slides.length} = ao final</p>
+              <select className="input-field" value={t.questionInsertAfterSlide} onChange={(e) => setT({ ...t, questionInsertAfterSlide: Number(e.target.value) })}>
+                <option value={0}>0 — Antes do primeiro slide</option>
+                {t.slides.map((_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    {i + 1} — Após o slide {i + 1}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[10px] text-[color:var(--slate-light)]">Escolha a posição para as perguntas de nicho.</p>
             </div>
           </div>
 
