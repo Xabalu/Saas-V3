@@ -304,6 +304,17 @@ function RootComponent() {
     } catch {}
   }, [init, initOp]);
 
+  // Fecha o drawer mobile com Esc (navegação por teclado completa)
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMobileOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
+
+  // Fecha o drawer ao trocar de rota
+  useEffect(() => { setMobileOpen(false); }, [pathname]);
+
   const toggleCollapsed = () => {
     setCollapsed((v) => {
       const next = !v;
@@ -324,6 +335,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={qc}>
       <RouteProgress />
+      <a href="#conteudo" className="skip-link">Pular para o conteúdo</a>
       <div className="min-h-screen app-canvas">
         {/* desktop sidebar */}
         <div className="hidden md:block">
@@ -332,7 +344,7 @@ function RootComponent() {
         {/* mobile drawer */}
         {mobileOpen && (
           <>
-            <div className="fixed inset-0 z-30 bg-[color:var(--modal-backdrop)] md:hidden" onClick={() => setMobileOpen(false)} />
+            <div className="fixed inset-0 z-30 bg-[color:var(--modal-backdrop)] animate-fade-in-soft md:hidden" onClick={() => setMobileOpen(false)} />
             <div className="md:hidden">
               <Sidebar collapsed={false} onToggle={() => setMobileOpen(false)} />
             </div>
@@ -340,11 +352,12 @@ function RootComponent() {
         )}
         <div className={`transition-[padding] duration-300 ease-out ${collapsed ? "md:pl-[76px]" : "md:pl-[256px]"}`}>
           <TopBar onToggleSidebar={() => setMobileOpen(true)} />
-          <main key={pathname} className="route-transition">
+          <main id="conteudo" tabIndex={-1} key={pathname} className="route-transition outline-none">
             <Outlet />
           </main>
         </div>
       </div>
+
 
     </QueryClientProvider>
   );
