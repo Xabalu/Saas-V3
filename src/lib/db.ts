@@ -1,3 +1,4 @@
+import type { PlanDoc } from "./plan-doc";
 import Dexie, { type Table } from "dexie";
 
 export type StageKey =
@@ -153,6 +154,8 @@ export interface PlanoComercial {
   htmlFileName?: string;
   /** Usa o HTML personalizado no preview/PDF quando disponível. */
   useCustomHtml?: boolean;
+  /** Conteúdo editável da folha A4 (WYSIWYG). */
+  doc?: PlanDoc;
 }
 
 class MethodDB extends Dexie {
@@ -228,6 +231,9 @@ class MethodDB extends Dexie {
             p.useCustomHtml = p.useCustomHtml ?? false;
           });
       });
+    this.version(5).stores({
+      planosComerciais: "++id, code, order, isDefault",
+    });
   }
 }
 

@@ -884,3 +884,71 @@ html.privacy-mode body::after {
   .kb-column[data-dropping="true"] { animation: none; }
   .kb-card--overlay { transform: none; }
 }
+
+/* ============================================================
+   FOLHA A4 EDITÁVEL (WYSIWYG do plano comercial)
+   ============================================================ */
+.sheet-edit {
+  outline: none;
+  border-radius: 3px;
+  transition: background var(--dur-fast, 140ms) var(--ease-standard, ease),
+    box-shadow var(--dur-fast, 140ms) var(--ease-standard, ease);
+}
+.a4-editing .sheet-edit {
+  box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.12);
+  cursor: text;
+}
+.a4-editing .sheet-edit:hover {
+  background: rgba(197, 168, 128, 0.16);
+}
+.a4-editing .sheet-edit:focus {
+  background: rgba(197, 168, 128, 0.22);
+  box-shadow: 0 0 0 2px rgba(161, 122, 74, 0.55);
+}
+.sheet-edit:empty::before {
+  content: attr(data-placeholder);
+  color: rgba(15, 23, 42, 0.35);
+}
+.sheet-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(161, 122, 74, 0.5);
+  background: rgba(197, 168, 128, 0.16);
+  color: #7c5a30;
+  padding: 2px 7px;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  transition: background var(--dur-fast, 140ms) var(--ease-standard, ease);
+}
+.sheet-tool:hover {
+  background: rgba(197, 168, 128, 0.3);
+}
+.sheet-tool-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  background: #fff;
+  color: #475569;
+}
+.sheet-tool-icon:hover {
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.4);
+}
+.sheet-tool-danger:hover {
+  color: #b91c1c;
+  border-color: rgba(185, 28, 28, 0.5);
+}
+@media print {
+  .sheet-edit,
+  .a4-editing .sheet-edit {
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+}
