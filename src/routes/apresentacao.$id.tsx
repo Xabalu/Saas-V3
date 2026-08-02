@@ -31,12 +31,31 @@ function PresenterPage() {
   const niche = useLiveQuery(async () => (nicheId ? await db.niches.get(nicheId) : undefined), [nicheId]);
   const client = useLiveQuery(async () => (clientId ? await db.clients.get(clientId) : undefined), [clientId]);
 
-  const slides: Slide[] = useMemo(() => {
+  type Item = { type: "slide" | "question"; data: Slide; qIndex?: number; qTotal?: number };
+
+  const items: Item[] = useMemo(() => {
     if (!template) return [];
-    const inject: Slide[] = activeQuestions(niche?.questions ?? []).map((q) => ({ id: q.id, title: q.title, body: q.body }));
-    const cut = Math.min(Math.max(template.questionInsertAfterSlide, 0), template.slides.length);
-    return [...template.slides.slice(0, cut), ...inject, ...template.slides.slice(cut)];
+    const qs = activeQuestions(niche?.questions ?? []);
+    const questionItems: Item[] = qs.map((q, idx) => ({
+      type: "question",
+      data: { id: q.id, title: q.title, body: q.body },
+      qIndex: idx + 1,
+      qTotal: qs.length,
+    }));
+    const insertIndex = template.questionInsertAfterSlide ?? 0;
+    const out: Item[] = [];
+
+    if (insertIndex === 0) out.push(...questionItems);
+    template.slides.forEach((slide, idx) => {
+      out.push({ type: "slide", data: slide });
+      if (idx + 1 === insertIndex) out.push(...questionItems);
+    });
+    if (insertIndex > template.slides.length) out.push(...questionItems);
+
+    return out;
   }, [template, niche]);
+
+  const slides: Slide[] = useMemo(() => items.map((it) => it.data), [items]);
 
   const [i, setI] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
