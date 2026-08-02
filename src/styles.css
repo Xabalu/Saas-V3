@@ -360,11 +360,57 @@ body {
   border: 1px solid var(--border-card);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
+  transition: border-color var(--dur-base) var(--ease-standard),
+              transform var(--dur-base) var(--ease-standard),
+              box-shadow var(--dur-base) var(--ease-standard);
+}
+
+/* Painel maior, cantos mais generosos — usado nos blocos principais */
+@utility panel-card {
+  background-color: var(--navy-surface);
+  border: 1px solid var(--border-card);
+  border-radius: calc(var(--radius) + 0.5rem);
+  box-shadow: var(--shadow-card);
+  transition: border-color var(--dur-base) var(--ease-standard),
+              transform var(--dur-base) var(--ease-standard),
+              box-shadow var(--dur-base) var(--ease-standard);
+}
+
+@utility panel-sunken {
+  background-color: var(--bg-app);
+  border: 1px solid var(--border-card);
+  border-radius: calc(var(--radius) + 0.5rem);
+}
+
+/* Elevação sutil no hover, sem exagero */
+@utility lift-card {
+  transition: transform var(--dur-base) var(--ease-standard),
+              border-color var(--dur-base) var(--ease-standard),
+              box-shadow var(--dur-base) var(--ease-standard);
+  &:hover {
+    transform: translateY(-4px);
+    border-color: color-mix(in oklab, var(--gold-accent) 35%, transparent);
+    box-shadow: var(--shadow-gold);
+  }
+}
+
+@utility label-micro {
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--slate-light);
+}
+
+@utility num-tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
 @utility gold-glow {
   box-shadow: var(--shadow-gold);
 }
+
 
 @utility btn-gold {
   background: linear-gradient(135deg, var(--gold-accent), var(--gold-accent-hover));
