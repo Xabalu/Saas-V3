@@ -1,5 +1,5 @@
 import type { PlanoComercial } from "@/lib/db";
-import { brl } from "@/lib/utils/currency";
+import { brlRaw as brl } from "@/lib/utils/currency";
 
 /* ============================================================
    DOCUMENTO EDITÁVEL DO PLANO (folha A4)

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Layers, Plus, Trash2, GripVertical } from "lucide-react";
-import { brl } from "@/lib/utils/currency";
+import { brl, brlRaw } from "@/lib/utils/currency";
 import type { PlanoComercial } from "@/lib/db";
 import { newLine, newRow, resolveDoc, type PlanDoc } from "@/lib/plan-doc";
 
@@ -62,7 +62,7 @@ function EditableMoney({
     <Editable
       editable={editable}
       className={className}
-      value={brl(value)}
+      value={editable ? brlRaw(value) : brl(value)}
       onChange={(txt) => {
         const digits = txt.replace(/[^\d,,.-]/g, "").replace(/\./g, "").replace(",", ".");
         const n = Number(digits);
