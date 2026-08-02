@@ -31,7 +31,7 @@ function PresenterPage() {
 
   const slides: Slide[] = useMemo(() => {
     if (!template) return [];
-    const inject: Slide[] = (niche?.questions ?? []).filter((q) => q.active).map((q) => ({ id: q.id, title: q.title, body: q.text }));
+    const inject: Slide[] = activeQuestions(niche?.questions ?? []).map((q) => ({ id: q.id, title: q.title, body: q.body }));
     const cut = Math.min(Math.max(template.questionInsertAfterSlide, 0), template.slides.length);
     return [...template.slides.slice(0, cut), ...inject, ...template.slides.slice(cut)];
   }, [template, niche]);
