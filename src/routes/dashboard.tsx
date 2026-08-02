@@ -374,7 +374,7 @@ function Kpi({
 
   return (
     <div
-      className="glass-card sheen-top lift-card tip group p-6"
+      className="glass-card corner-glow lift-card tip group p-6"
       data-tip={tip}
       tabIndex={0}
       role="group"
