@@ -15,9 +15,9 @@ import {
 } from "@dnd-kit/core";
 import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronLeft, ChevronRight, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight } from "lucide-react";
 
-import { db, ensureSeed, type Client, type StageKey, type RevenueType } from "@/lib/db";
+import { db, ensureSeed, DEFAULT_COLUMNS, type Client, type StageKey, type RevenueType } from "@/lib/db";
 import { useDialogs } from "@/components/app-dialogs";
 import { useOperatorStore } from "@/lib/stores/operator-store";
 import { brl, parseBRLInput } from "@/lib/utils/currency";
@@ -893,7 +893,7 @@ function ManageColumnsModal({ onClose }: { onClose: () => void }) {
   const reset = async () => {
     await db.transaction("rw", db.pipelineColumns, async () => {
       for (const c of columns) {
-        const def = DEFAULT_COLUMNS.findIndex((d) => d.key === c.key);
+        const def = DEFAULT_COLUMNS.findIndex((d: { key: StageKey }) => d.key === c.key);
         if (def >= 0 && c.order !== def) await db.pipelineColumns.update(c.id!, { order: def });
       }
     });
