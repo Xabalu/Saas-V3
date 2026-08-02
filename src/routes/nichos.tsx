@@ -115,13 +115,19 @@ function Chip({ color, children }: { color: "gold" | "success" | "info"; childre
   );
 }
 
-const MD_PLACEHOLDER = `# Instruções de Sistema (opcional)
-Diretrizes gerais para o consultor ao atender este nicho.
+const MD_PLACEHOLDER = `# SLIDE 1: DIRETRIZES
+Instruções do sistema: foco em ticket médio elevado; não abordar convênios.
 
-## Pergunta 1: Qual o faturamento médio mensal da clínica?
+---
+
+# SLIDE 2: PERGUNTAS DE ESTRUTURA
+
+## PERGUNTA 1 — Qual o faturamento médio mensal da clínica?
 Qual o ticket médio dos tratamentos mais vendidos?
 
-## Pergunta 2: Quantos contatos chegam por dia?
+---
+
+## PERGUNTA 2: Quantos contatos chegam por dia?
 Existe uma secretária dedicada para pré-atendimento?`;
 
 function reindex(qs: NicheQuestion[]): NicheQuestion[] {
