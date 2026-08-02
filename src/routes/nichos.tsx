@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, Check, Search, BookOpen, Pencil, FileCode2, ListChecks, ArrowUp, ArrowDown, Wand2, AlertCircle } from "lucide-react";
 import { db, type Niche, type NicheQuestion } from "@/lib/db";
+import { useDialogs } from "@/components/app-dialogs";
 import { parseNicheMarkdown, serializeNicheMarkdown, slugify, SLUG_REGEX } from "@/lib/niche-markdown";
 
 export const Route = createFileRoute("/nichos")({
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/nichos")({
 });
 
 function NichosPage() {
+  const { confirm, notify } = useDialogs();
   const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Niche | null>(null);
