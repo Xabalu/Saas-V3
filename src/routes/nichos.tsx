@@ -79,7 +79,15 @@ function NichosPage() {
                 </button>
                 <button
                   onClick={async () => {
-                    if (confirm("Excluir nicho?")) await db.niches.delete(n.id!);
+                    const ok = await confirm({
+                      title: `Excluir o nicho "${n.name}"?`,
+                      description: "As perguntas cadastradas nesse nicho serão removidas das apresentações. Esta ação não pode ser desfeita.",
+                      confirmLabel: "Excluir nicho",
+                      tone: "danger",
+                    });
+                    if (!ok) return;
+                    await db.niches.delete(n.id!);
+                    notify({ title: "Nicho excluído", description: n.name, tone: "success" });
                   }}
                   className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20"
                   aria-label={`Excluir ${n.name}`}
