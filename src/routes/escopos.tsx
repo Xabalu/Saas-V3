@@ -375,6 +375,9 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
     const text = await file.text();
     setDraft({ ...draft, customHtml: text, htmlFileName: file.name, useCustomHtml: true });
     notify({ title: "HTML importado", description: file.name, tone: "success" });
+  };
+
+
 
   const removePlan = async (p: PlanoComercial) => {
     const ok = await confirm({
