@@ -205,17 +205,217 @@ function PropostasV3Page() {
 
           {/* Wrapper com scroll horizontal para preservar o A4 sem cortar */}
           <div className="a4-scroll overflow-x-auto">
-            <div className="a4-page a4-corporate animate-fade-in">
-              <A4Header plano={plano} nivelAcesso={nivelAcesso} dataEmissao={dataEmissao} statusDoc={statusDoc} />
-              <A4PlanBanner plano={plano} clientDisplay={clientDisplay} />
-              <A4Deliverables plano={plano} />
-              <A4InvestmentTable plano={plano} />
-              <A4Insight />
-              <A4Footer />
-            </div>
+            {plano ? (
+              <div className="a4-page a4-corporate animate-fade-in">
+                <A4Header plano={plano} nivelAcesso={nivelAcesso} dataEmissao={dataEmissao} statusDoc={statusDoc} />
+                <A4PlanBanner plano={plano} clientDisplay={clientDisplay} />
+                <A4Deliverables plano={plano} />
+                <A4InvestmentTable plano={plano} />
+                <A4Insight />
+                <A4Footer />
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-[color:var(--border-card)] p-10 text-center text-sm text-[color:var(--slate-light)]">
+                Selecione ou cadastre um plano comercial para gerar o documento.
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {managing && <ManagePlansModal onClose={() => setManaging(false)} />}
+    </div>
+  );
+}
+
+/* ============================================================
+   GERENCIAR PLANOS
+   ============================================================ */
+
+const VARIANTS: { value: PlanoVariant; label: string }[] = [
+  { value: "google", label: "Google Ads" },
+  { value: "meta", label: "Meta Ads" },
+  { value: "absoluto", label: "Google + Meta" },
+];
+
+function ManagePlansModal({ onClose }: { onClose: () => void }) {
+  const { confirm, notify } = useDialogs();
+  const planos = useLiveQuery(() => db.planosComerciais.orderBy("order").toArray(), []) ?? [];
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [draft, setDraft] = useState<PlanoComercial | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
+
+  const startEdit = (p: PlanoComercial) => { setEditingId(p.id!); setDraft({ ...p }); };
+
+  const saveDraft = async () => {
+    if (!draft?.id) return;
+    if (!draft.code.trim() || !draft.name.trim()) {
+      notify({ title: "Preencha código e nome do plano", tone: "danger" });
+      return;
+    }
+    await db.planosComerciais.update(draft.id, { ...draft });
+    setEditingId(null);
+    setDraft(null);
+    notify({ title: "Plano atualizado", description: draft.code, tone: "success" });
+  };
+
+  const addPlan = async () => {
+    const order = planos.length ? Math.max(...planos.map((p) => p.order)) + 1 : 0;
+    const id = await db.planosComerciais.add({
+      code: `PLANO ${String(order + 1).padStart(2, "0")}`,
+      name: "Novo Plano V3",
+      subtitle: "Unidade Individual",
+      variant: "absoluto",
+      multi: false,
+      tagline: "Google + Meta",
+      price: 0,
+      setup: 0,
+      assessoria: 0,
+      combustivelGoogle: 0,
+      combustivelMeta: 0,
+      order,
+      isDefault: false,
+    } as PlanoComercial);
+    const created = await db.planosComerciais.get(id as number);
+    if (created) startEdit(created);
+  };
+
+  const removePlan = async (p: PlanoComercial) => {
+    const ok = await confirm({
+      title: `Excluir o plano “${p.code}”?`,
+      description: `${p.name} — ${p.subtitle} deixará de aparecer na seleção de propostas.`,
+      confirmLabel: "Excluir plano",
+      tone: "danger",
+    });
+    if (!ok) return;
+    await db.planosComerciais.delete(p.id!);
+    if (editingId === p.id) { setEditingId(null); setDraft(null); }
+    notify({ title: "Plano excluído", description: p.code, tone: "success" });
+  };
+
+  const setDefault = async (p: PlanoComercial) => {
+    await db.transaction("rw", db.planosComerciais, async () => {
+      const all = await db.planosComerciais.toArray();
+      await Promise.all(all.filter((x) => x.isDefault && x.id !== p.id).map((x) => db.planosComerciais.update(x.id!, { isDefault: false })));
+      await db.planosComerciais.update(p.id!, { isDefault: true });
+    });
+    notify({ title: "Plano padrão definido", description: p.code, tone: "gold" });
+  };
+
+  const restoreTable = async () => {
+    const ok = await confirm({
+      title: "Restaurar a Tabela Oficial V3?",
+      description: "Todos os planos personalizados serão substituídos pelos 6 planos oficiais.",
+      confirmLabel: "Restaurar tabela",
+      tone: "danger",
+    });
+    if (!ok) return;
+    await db.transaction("rw", db.planosComerciais, async () => {
+      await db.planosComerciais.clear();
+      await db.planosComerciais.bulkAdd(DEFAULT_PLANOS_V3 as PlanoComercial[]);
+    });
+    setEditingId(null);
+    setDraft(null);
+    notify({ title: "Tabela Oficial V3 restaurada", tone: "success" });
+  };
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div className="animate-tab-in fixed inset-0 z-[95] grid min-h-dvh place-items-center overflow-y-auto bg-[color:var(--modal-backdrop)] p-3 backdrop-blur-sm sm:p-4" onClick={onClose}>
+      <div className="glass-card animate-scale-in flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col overflow-hidden" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Gerenciar planos comerciais">
+        <div className="flex items-center justify-between gap-3 border-b border-[color:var(--border-card)] px-5 py-3">
+          <div className="min-w-0">
+            <h3 className="font-display text-base font-bold">Gerenciar Planos Comerciais</h3>
+            <p className="truncate text-[11px] text-[color:var(--slate-light)]">Edite valores, defina o plano padrão ou restaure a Tabela Oficial V3.</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button className="btn-ghost inline-flex items-center gap-1.5 text-xs" onClick={restoreTable}><RefreshCw className="size-3.5" /> Restaurar tabela</button>
+            <button className="btn-gold inline-flex items-center gap-1.5 text-xs" onClick={addPlan}><Plus className="size-3.5" /> Novo plano</button>
+            <button className="grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--text-main)]" onClick={onClose} aria-label="Fechar"><X className="size-4" /></button>
+          </div>
+        </div>
+
+        <div className="space-y-2 overflow-y-auto p-5">
+          {planos.map((p) => {
+            const isEditing = editingId === p.id && draft;
+            return (
+              <div key={p.id} className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-3">
+                {!isEditing ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded border border-[color:var(--border-card)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest text-[color:var(--slate-light)]">{p.code}</span>
+                        {p.isDefault && <span className="text-[9px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Padrão</span>}
+                      </div>
+                      <div className="mt-1 truncate text-sm font-semibold">{p.name} — {p.subtitle}</div>
+                      <div className="mt-0.5 text-[11px] text-[color:var(--slate-light)]">
+                        {brl(p.price)}/mês · Setup {brl(p.setup)} · Assessoria {brl(p.assessoria)} · Verba {brl(p.combustivelGoogle + p.combustivelMeta)}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button onClick={() => setDefault(p)} aria-pressed={!!p.isDefault} aria-label="Definir como padrão" className={`grid size-8 place-items-center rounded-md border transition ${p.isDefault ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/15 text-[color:var(--gold-accent)]" : "border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:text-[color:var(--gold-accent)]"}`}>
+                        <Star className={`size-3.5 ${p.isDefault ? "fill-current" : ""}`} />
+                      </button>
+                      <button onClick={() => startEdit(p)} className="btn-ghost text-xs">Editar</button>
+                      <button onClick={() => removePlan(p)} aria-label="Excluir plano" className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20">
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <PlanField label="Código"><input className="input-field" value={draft!.code} onChange={(e) => setDraft({ ...draft!, code: e.target.value })} /></PlanField>
+                      <PlanField label="Nome"><input className="input-field" value={draft!.name} onChange={(e) => setDraft({ ...draft!, name: e.target.value })} /></PlanField>
+                      <PlanField label="Subtítulo"><input className="input-field" value={draft!.subtitle} onChange={(e) => setDraft({ ...draft!, subtitle: e.target.value })} /></PlanField>
+                      <PlanField label="Plataforma">
+                        <select className="input-field" value={draft!.variant} onChange={(e) => setDraft({ ...draft!, variant: e.target.value as PlanoVariant })}>
+                          {VARIANTS.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                        </select>
+                      </PlanField>
+                      <PlanField label="Tagline"><input className="input-field" value={draft!.tagline} onChange={(e) => setDraft({ ...draft!, tagline: e.target.value })} /></PlanField>
+                      <PlanField label="Mensalidade (R$)"><input type="number" className="input-field" value={draft!.price} onChange={(e) => setDraft({ ...draft!, price: Number(e.target.value) })} /></PlanField>
+                      <PlanField label="Setup (R$)"><input type="number" className="input-field" value={draft!.setup} onChange={(e) => setDraft({ ...draft!, setup: Number(e.target.value) })} /></PlanField>
+                      <PlanField label="Assessoria (R$)"><input type="number" className="input-field" value={draft!.assessoria} onChange={(e) => setDraft({ ...draft!, assessoria: Number(e.target.value) })} /></PlanField>
+                      <PlanField label="Verba Google (R$)"><input type="number" className="input-field" value={draft!.combustivelGoogle} onChange={(e) => setDraft({ ...draft!, combustivelGoogle: Number(e.target.value) })} /></PlanField>
+                      <PlanField label="Verba Meta (R$)"><input type="number" className="input-field" value={draft!.combustivelMeta} onChange={(e) => setDraft({ ...draft!, combustivelMeta: Number(e.target.value) })} /></PlanField>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs">
+                      <input type="checkbox" className="size-4 accent-[color:var(--gold-accent)]" checked={!!draft!.multi} onChange={(e) => setDraft({ ...draft!, multi: e.target.checked })} />
+                      Multiunidade (matriz + unidade)
+                    </label>
+                    <div className="flex justify-end gap-2">
+                      <button className="btn-ghost text-xs" onClick={() => { setEditingId(null); setDraft(null); }}>Cancelar</button>
+                      <button className="btn-gold inline-flex items-center gap-1.5 text-xs" onClick={saveDraft}><Check className="size-3.5" /> Salvar plano</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {planos.length === 0 && (
+            <p className="rounded-lg border border-dashed border-[color:var(--border-card)] p-8 text-center text-sm text-[color:var(--slate-light)]">Nenhum plano cadastrado.</p>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+function PlanField({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="mb-1 block text-[10px] font-bold uppercase tracking-widest text-[color:var(--slate-light)]">{label}</label>
+      {children}
     </div>
   );
 }
