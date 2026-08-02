@@ -465,3 +465,36 @@ function RootComponent() {
     </QueryClientProvider>
   );
 }
+
+function StartupStagePrompt({ onDecide }: { onDecide: (go: boolean, remember: boolean) => void }) {
+  const [remember, setRemember] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onDecide(false, false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onDecide]);
+
+  return (
+    <div className="fixed inset-0 z-[70] grid place-items-center bg-[color:var(--modal-backdrop)] p-4 animate-fade-in-soft" role="dialog" aria-modal="true" aria-labelledby="mv3-startup-title">
+      <div className="glass-card w-full max-w-[440px] p-6">
+        <span className="grid size-11 place-items-center rounded-xl border border-[color:var(--border-glass)] bg-[color:var(--gold-accent)]/12 text-[color:var(--gold-accent)]">
+          <Presentation className="size-5" />
+        </span>
+        <h2 id="mv3-startup-title" className="mt-4 font-display text-lg uppercase leading-tight">Abrir no Modo Palco?</h2>
+        <p className="mt-2 text-sm text-[color:var(--slate-light)]">
+          Você tem reunião agora? Podemos abrir direto no ambiente de apresentação, sem expor valores nem outros clientes.
+        </p>
+        <label className="mt-4 flex items-center gap-2 text-xs text-[color:var(--slate-light)]">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="accent-[color:var(--gold-accent)]" />
+          Lembrar minha escolha (pode mudar em Configurações)
+        </label>
+        <div className="mt-5 flex justify-end gap-2">
+          <button className="btn-ghost" onClick={() => onDecide(false, remember)}>Continuar no sistema</button>
+          <button className="btn-gold inline-flex items-center gap-2" onClick={() => onDecide(true, remember)}>
+            <Presentation className="size-4" /> Ir ao Modo Palco
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
