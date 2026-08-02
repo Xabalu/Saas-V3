@@ -98,9 +98,24 @@ function ProgressoPage() {
     await db.clients.update(client.id!, { ...patch, history });
   };
 
-  const onDragStart = (e: DragStartEvent) => setActiveId(Number(e.active.id));
+  const onDragStart = (e: DragStartEvent) => {
+    setActiveId(Number(e.active.id));
+    setOverStage(null);
+  };
+
+  const onDragOver = (e: DragOverEvent) => {
+    const overId = e.over ? String(e.over.id) : "";
+    setOverStage(overId.startsWith("col:") ? (overId.slice(4) as StageKey) : null);
+  };
+
+  const onDragCancel = () => {
+    setActiveId(null);
+    setOverStage(null);
+  };
+
   const onDragEnd = async (e: DragEndEvent) => {
     setActiveId(null);
+    setOverStage(null);
     const { active, over } = e;
     if (!over) return;
     const overId = String(over.id);
@@ -116,8 +131,31 @@ function ProgressoPage() {
   };
 
   const deleteClient = async (id: number) => {
-    if (!confirm("Excluir este cadastro?")) return;
+    const target = clients.find((c) => c.id === id);
+    const ok = await confirm({
+      title: "Excluir este cadastro?",
+      description: target
+        ? `“${target.name}” e todo o histórico de movimentações serão removidos do funil. Esta ação não pode ser desfeita.`
+        : "O cadastro e todo o histórico serão removidos do funil.",
+      confirmLabel: "Excluir cadastro",
+      tone: "danger",
+    });
+    if (!ok) return;
     await db.clients.delete(id);
+    notify({ title: "Cadastro excluído", description: target?.name, tone: "success" });
+  };
+
+  const finishOneOff = async (client: Client) => {
+    const ok = await confirm({
+      title: "Concluir entrega do serviço pontual?",
+      description: `“${client.name}” entra na Fila de Upsell com SLA de 7 dias para a oferta de Gestão de Tráfego.`,
+      confirmLabel: "Concluir e abrir upsell",
+      tone: "gold",
+    });
+    if (!ok) return;
+    const due = Date.now() + UPSELL_SLA_DAYS * 86400000;
+    await performMove(client, "upsell", { upsellDueAt: due, lifecycleStage: "transactional_customer", revenueType: "transactional" });
+    notify({ title: "Oportunidade de upsell criada", description: `SLA até ${new Date(due).toLocaleDateString("pt-BR")}`, tone: "gold" });
   };
 
   return (
@@ -135,11 +173,11 @@ function ProgressoPage() {
         </div>
       </div>
 
-      <div className="relative">
-        <HoverArrow direction="left" scrollRef={scrollRef} />
-        <HoverArrow direction="right" scrollRef={scrollRef} />
-        <div ref={scrollRef} className="kanban-scroll flex gap-3 pb-3">
-          <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+      <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragCancel={onDragCancel} onDragEnd={onDragEnd}>
+        <div className="relative">
+          <EdgeScroller direction="left" scrollRef={scrollRef} />
+          <EdgeScroller direction="right" scrollRef={scrollRef} />
+          <div ref={scrollRef} className="kanban-scroll flex gap-3 pb-3">
             {columns.map((col) => (
               <Column
                 key={col.key}
@@ -147,11 +185,24 @@ function ProgressoPage() {
                 label={col.label}
                 color={col.color}
                 items={grouped.get(col.key) ?? []}
+                isOver={overStage === col.key}
+                draggingFrom={activeClient?.stage ?? null}
+                landedId={landedId}
                 onDelete={deleteClient}
+                onFinishOneOff={finishOneOff}
+                onConvertUpsell={(c) => setUpsellTarget(c)}
                 onPresent={(c) => {
                   const nicheId = c.nicheId ?? niches[0]?.id;
-                  db.templates.where("type").equals(col.key === "proposta" ? "RN2" : "RN1").first().then((tpl) => {
-                    if (!tpl) { alert("Cadastre um template primeiro."); return; }
+                  db.templates.where("type").equals(col.key === "proposta" ? "RN2" : "RN1").first().then(async (tpl) => {
+                    if (!tpl) {
+                      await confirm({
+                        title: "Nenhum template cadastrado",
+                        description: "Crie um template de reunião na Biblioteca de Templates antes de apresentar.",
+                        acknowledgeOnly: true,
+                        tone: "info",
+                      });
+                      return;
+                    }
                     navigate({ to: "/templates/$id/apresentar", params: { id: String(tpl.id) }, search: { clientId: c.id!, nicheId: nicheId ?? 0 } });
                   });
                 }}
@@ -159,12 +210,13 @@ function ProgressoPage() {
                 showPresent={col.key === "diagnostico" || col.key === "proposta"}
               />
             ))}
-            <DragOverlay>
-              {activeClient && <ClientCard client={activeClient} dragging />}
-            </DragOverlay>
-          </DndContext>
+          </div>
         </div>
-      </div>
+        <DragOverlay dropAnimation={{ duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }}>
+          {activeClient && <ClientCard client={activeClient} dragging />}
+        </DragOverlay>
+      </DndContext>
+
 
       {pendingMove && (
         <StageDeltaModal
