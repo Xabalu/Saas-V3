@@ -52,11 +52,12 @@ function TemplatesPage() {
   };
 
 
+  if (true) return <div>MINIMAL</div>;
   return (
     <div className="mx-auto max-w-[1400px] p-4 md:p-6">
       <div className="glass-card mb-6 flex flex-wrap items-start justify-between gap-4 p-6">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold md:text-3xl">Templates de ReuniãoXQ</h1>
+          <h1 className="font-display text-2xl font-bold md:text-3xl">Templates de Reunião</h1>
           <p className="mt-1 max-w-2xl text-sm text-[color:var(--slate-light)]">Gerencie reuniões RN1 e RN2, anexando slides com apresentações em alta fidelidade.</p>
         </div>
         <div className="flex gap-2">
