@@ -346,6 +346,36 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
     if (created) startEdit(created);
   };
 
+  const duplicatePlan = async (p: PlanoComercial) => {
+    const order = planos.length ? Math.max(...planos.map((x) => x.order)) + 1 : 0;
+    const { id: _omit, ...rest } = p;
+    const id = await db.planosComerciais.add({
+      ...rest,
+      code: `${p.code} CÓPIA`,
+      order,
+      isDefault: false,
+    } as PlanoComercial);
+    const created = await db.planosComerciais.get(id as number);
+    if (created) startEdit(created);
+    notify({ title: "Plano duplicado", description: p.code, tone: "success" });
+  };
+
+  const movePlan = async (p: PlanoComercial, dir: -1 | 1) => {
+    const idx = planos.findIndex((x) => x.id === p.id);
+    const target = planos[idx + dir];
+    if (!target) return;
+    await db.transaction("rw", db.planosComerciais, async () => {
+      await db.planosComerciais.update(p.id!, { order: target.order });
+      await db.planosComerciais.update(target.id!, { order: p.order });
+    });
+  };
+
+  const importHtmlFile = async (file: File) => {
+    if (!draft) return;
+    const text = await file.text();
+    setDraft({ ...draft, customHtml: text, htmlFileName: file.name, useCustomHtml: true });
+    notify({ title: "HTML importado", description: file.name, tone: "success" });
+
   const removePlan = async (p: PlanoComercial) => {
     const ok = await confirm({
       title: `Excluir o plano “${p.code}”?`,
