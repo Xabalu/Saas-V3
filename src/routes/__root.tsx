@@ -32,6 +32,7 @@ import { useThemeStore } from "../lib/stores/theme-store";
 import { useOperatorStore } from "../lib/stores/operator-store";
 import { usePrivacyStore } from "../lib/stores/privacy-store";
 import { ensureSeed } from "../lib/db";
+import { AppDialogsProvider } from "../components/app-dialogs";
 
 const NO_FOUC = `(function(){try{var t=localStorage.getItem('mv3-theme')||'dark';if(t==='light')document.documentElement.classList.add('light-theme');var c=localStorage.getItem('mv3-sidebar');if(c==='1')document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})();`;
 
@@ -369,8 +370,10 @@ function RootComponent() {
   if (isStage) {
     return (
       <QueryClientProvider client={qc}>
-        <RouteProgress />
-        <Outlet />
+        <AppDialogsProvider>
+          <RouteProgress />
+          <Outlet />
+        </AppDialogsProvider>
       </QueryClientProvider>
     );
   }
@@ -378,6 +381,7 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={qc}>
+      <AppDialogsProvider>
       <RouteProgress />
       <a href="#conteudo" className="skip-link">Pular para o conteúdo</a>
       <div className="min-h-screen app-canvas">
@@ -401,8 +405,7 @@ function RootComponent() {
           </main>
         </div>
       </div>
-
-
+      </AppDialogsProvider>
     </QueryClientProvider>
   );
 }
