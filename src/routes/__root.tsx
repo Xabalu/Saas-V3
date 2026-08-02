@@ -340,9 +340,34 @@ function RootComponent() {
   // Rotas de palco: sem sidebar, sem breadcrumb, sem nada do CRM.
   const isStage = pathname.startsWith("/apresentacao");
 
+  const settings = useSettingsStore();
+  const router = useRouter();
+  const [askStage, setAskStage] = useState(false);
+
   useEffect(() => {
     initPrivacy();
+    settings.init();
   }, [initPrivacy]);
+
+  // Mantém o religamento automático do Modo Cliente sincronizado com as Configurações.
+  useEffect(() => {
+    configureAutoReenable(settings.clientModeAutoReenable, settings.clientModeDelay);
+  }, [settings.clientModeAutoReenable, settings.clientModeDelay]);
+
+  // Comportamento de abertura: Modo Cliente ligado + preferência de Modo Palco.
+  useEffect(() => {
+    if (!settings.loaded) return;
+    let done = false;
+    try {
+      done = sessionStorage.getItem("mv3-startup") === "1";
+      sessionStorage.setItem("mv3-startup", "1");
+    } catch {}
+    if (done) return;
+    if (settings.clientModeOnStartup) usePrivacyStore.getState().setPrivacy(true);
+    if (settings.startupStage === "always") router.navigate({ to: "/apresentar" });
+    else if (settings.startupStage === "ask") setAskStage(true);
+  }, [settings.loaded]);
+
 
   // Atalho global do Modo Cliente
   useEffect(() => {
