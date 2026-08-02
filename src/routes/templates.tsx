@@ -52,7 +52,6 @@ function TemplatesPage() {
   };
 
 
-  if (true) return <div>MINIMAL</div>;
   return (
     <div className="mx-auto max-w-[1400px] p-4 md:p-6">
       <div className="glass-card mb-6 flex flex-wrap items-start justify-between gap-4 p-6">
