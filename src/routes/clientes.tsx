@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Search } from "lucide-react";
-import { db, type Client } from "@/lib/db";
+import { type Client } from "@/lib/db";
+import { useClients, usePipelineColumns } from "@/hooks/use-turso";
 import { brl } from "@/lib/utils/currency";
 
 export const Route = createFileRoute("/clientes")({
@@ -19,8 +19,8 @@ export const Route = createFileRoute("/clientes")({
 });
 
 function ClientesPage() {
-  const clients = useLiveQuery(() => db.clients.toArray(), []) ?? [];
-  const columns = useLiveQuery(() => db.pipelineColumns.toArray(), []) ?? [];
+  const { data: clients = [] } = useClients();
+  const { data: columns = [] } = usePipelineColumns();
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState<Client | null>(null);
 

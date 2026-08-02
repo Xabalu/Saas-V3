@@ -1,9 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useLiveQuery } from "dexie-react-hooks";
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Plus, Trash2, Check, MonitorPlay, Play, Pencil, Search, Eye, FileUp, AlertCircle, Star } from "lucide-react";
-import { db, type Template, type Niche } from "@/lib/db";
+import { type Template, type Niche } from "@/lib/db";
+import { useTemplates, useNiches, useCreateTemplate, useUpdateTemplate, useDeleteTemplate } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
 
 export const Route = createFileRoute("/templates")({
@@ -20,36 +17,35 @@ export const Route = createFileRoute("/templates")({
 
 function TemplatesPage() {
   const { confirm, notify } = useDialogs();
-  const templates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
-  const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
+  const { data: templates = [] } = useTemplates();
+  const { data: niches = [] } = useNiches();
+  const createTemplateMut = useCreateTemplate();
+  const updateTemplateMut = useUpdateTemplate();
+  const deleteTemplateMut = useDeleteTemplate();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Template | null>(null);
 
   const filtered = templates.filter((t) => !q || t.name.toLowerCase().includes(q.toLowerCase()));
 
   const addTpl = async (type: "RN1" | "RN2") => {
-    const id = await db.templates.add({
+    await createTemplateMut.mutateAsync({
       type,
       name: `Novo Template ${type}`,
       slides: [{ id: crypto.randomUUID(), title: "Novo slide", body: "" }],
       questionInsertAfterSlide: 1,
       createdAt: Date.now(),
     });
-    const created = await db.templates.get(id as number);
-    if (created) setEditing(created);
   };
 
   const setDefaultTpl = async (t: Template) => {
     const next = !t.isDefault;
-    await db.transaction("rw", db.templates, async () => {
-      if (next) {
-        const sameType = await db.templates.where("type").equals(t.type).toArray();
-        await Promise.all(
-          sameType.filter((x) => x.isDefault && x.id !== t.id).map((x) => db.templates.update(x.id!, { isDefault: false }))
-        );
+    if (next) {
+      const sameType = templates.filter((x) => x.type === t.type && x.isDefault && x.id !== t.id);
+      for (const st of sameType) {
+        await updateTemplateMut.mutateAsync({ id: String(st.id!), patch: { isDefault: false } });
       }
-      await db.templates.update(t.id!, { isDefault: next });
-    });
+    }
+    await updateTemplateMut.mutateAsync({ id: String(t.id!), patch: { isDefault: next } });
   };
 
 
@@ -103,7 +99,7 @@ function TemplatesPage() {
                       tone: "danger",
                     });
                     if (!ok) return;
-                    await db.templates.delete(t.id!);
+                    await deleteTemplateMut.mutateAsync(String(t.id!));
                     notify({ title: "Template excluído", description: t.name, tone: "success" });
                   }} className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20" aria-label="Excluir"><Trash2 className="size-3.5" /></button>
                 </div>
@@ -142,16 +138,17 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
   const [err, setErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
+  const updateTemplateMut = useUpdateTemplate();
+  const { data: templates = [] } = useTemplates();
+
   const save = async () => {
-    await db.transaction("rw", db.templates, async () => {
-      if (t.isDefault) {
-        const sameType = await db.templates.where("type").equals(t.type).toArray();
-        await Promise.all(
-          sameType.filter((x) => x.isDefault && x.id !== template.id).map((x) => db.templates.update(x.id!, { isDefault: false }))
-        );
+    if (t.isDefault) {
+      const sameType = templates.filter((x) => x.type === t.type && x.isDefault && x.id !== template.id);
+      for (const st of sameType) {
+        await updateTemplateMut.mutateAsync({ id: String(st.id!), patch: { isDefault: false } });
       }
-      await db.templates.update(template.id!, t as any);
-    });
+    }
+    await updateTemplateMut.mutateAsync({ id: String(template.id!), patch: t });
     onClose();
   };
 

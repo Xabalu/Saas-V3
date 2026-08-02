@@ -1,8 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, X, Clock, StickyNote, AlertTriangle } from "lucide-react";
-import { db, type Slide } from "@/lib/db";
+import { type Slide } from "@/lib/db";
+import { useTemplate, useNiches, useClient } from "@/hooks/use-turso";
 import { activeQuestions } from "@/lib/niche-markdown";
 
 import { usePrivacyStore } from "@/lib/stores/privacy-store";
@@ -27,9 +27,10 @@ function PresenterPage() {
   const { clientId, nicheId } = Route.useSearch();
   const navigate = useNavigate();
   const setPrivacy = usePrivacyStore((s) => s.setPrivacy);
-  const template = useLiveQuery(() => db.templates.get(Number(id)), [id]);
-  const niche = useLiveQuery(async () => (nicheId ? await db.niches.get(nicheId) : undefined), [nicheId]);
-  const client = useLiveQuery(async () => (clientId ? await db.clients.get(clientId) : undefined), [clientId]);
+  const { data: template } = useTemplate(id);
+  const { data: niches = [] } = useNiches();
+  const niche = nicheId ? niches.find((n) => n.id === nicheId) : undefined;
+  const { data: client } = useClient(clientId ? String(clientId) : undefined);
 
   type Item = { type: "slide" | "question"; data: Slide; qIndex?: number; qTotal?: number };
 

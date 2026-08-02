@@ -33,7 +33,6 @@ import { useThemeStore } from "../lib/stores/theme-store";
 import { useOperatorStore } from "../lib/stores/operator-store";
 import { usePrivacyStore, configureAutoReenable } from "../lib/stores/privacy-store";
 import { useSettingsStore } from "../lib/stores/settings-store";
-import { ensureSeed } from "../lib/db";
 import { AppDialogsProvider } from "../components/app-dialogs";
 
 const NO_FOUC = `(function(){try{var t=localStorage.getItem('mv3-theme')||'dark';if(t==='light')document.documentElement.classList.add('light-theme');var c=localStorage.getItem('mv3-sidebar');if(c==='1')document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})();`;
@@ -390,7 +389,6 @@ function RootComponent() {
   useEffect(() => {
     init();
     initOp();
-    ensureSeed();
     try {
       setCollapsed(localStorage.getItem("mv3-sidebar") === "1");
     } catch {}

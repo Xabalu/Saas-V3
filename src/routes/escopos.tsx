@@ -1,9 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useLiveQuery } from "dexie-react-hooks";
 import { useMemo, useState } from "react";
 import { Printer, RotateCcw, Settings2, FileText, User2, Calendar, ShieldCheck, ClipboardList, Plus, Trash2, Star, X, Check, RefreshCw, ArrowUp, ArrowDown, Copy, Code2, Upload, Eraser } from "lucide-react";
 import { z } from "zod";
-import { db, ensureSeed, DEFAULT_PLANOS_V3, type PlanoComercial, type PlanoVariant } from "@/lib/db";
 import { useDialogs } from "@/components/app-dialogs";
 import { createPortal } from "react-dom";
 import { useEffect } from "react";
@@ -83,8 +81,8 @@ export const HTML_TOKENS = [
 
 function PropostasV3Page() {
   const { clientId } = Route.useSearch();
-  const clients = useLiveQuery(() => db.clients.toArray(), []) ?? [];
-  const preSelected = useLiveQuery(async () => (clientId ? await db.clients.get(clientId) : undefined), [clientId]);
+  const { data: clients = [] } = useClients();
+  const preSelected = clients.find((c) => c.id === clientId);
 
   const [selectedClientId, setSelectedClientId] = useState<number | "">(clientId ?? "");
   const [companyName, setCompanyName] = useState("");
@@ -94,8 +92,7 @@ function PropostasV3Page() {
   const [planoCode, setPlanoCode] = useState<string>("");
   const [managing, setManaging] = useState(false);
 
-  useEffect(() => { ensureSeed(); }, []);
-  const planos = useLiveQuery(() => db.planosComerciais.orderBy("order").toArray(), []) ?? [];
+  const { data: planos = [] } = usePlanosComerciais();
 
   useEffect(() => {
     if (!planos.length) return;
@@ -296,9 +293,13 @@ const VARIANTS: { value: PlanoVariant; label: string }[] = [
   { value: "absoluto", label: "Google + Meta" },
 ];
 
-function ManagePlansModal({ onClose }: { onClose: () => void }) {
+function ManagePlanosModal({ onClose }: { onClose: () => void }) {
   const { confirm, notify } = useDialogs();
-  const planos = useLiveQuery(() => db.planosComerciais.orderBy("order").toArray(), []) ?? [];
+  const { data: planos = [] } = usePlanosComerciais();
+  const createPlanoMut = useCreatePlanoComercial();
+  const updatePlanoMut = useUpdatePlanoComercial();
+  const deletePlanoMut = useDeletePlanoComercial();
+  const clearAndSeedMut = useClearAndSeedPlanosComerciais();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draft, setDraft] = useState<PlanoComercial | null>(null);
 
@@ -318,7 +319,7 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
       notify({ title: "Preencha código e nome do plano", tone: "danger" });
       return;
     }
-    await db.planosComerciais.update(draft.id, { ...draft });
+    await updatePlanoMut.mutateAsync({ id: String(draft.id), patch: draft });
     setEditingId(null);
     setDraft(null);
     notify({ title: "Plano atualizado", description: draft.code, tone: "success" });
@@ -326,7 +327,7 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
 
   const addPlan = async () => {
     const order = planos.length ? Math.max(...planos.map((p) => p.order)) + 1 : 0;
-    const id = await db.planosComerciais.add({
+    await createPlanoMut.mutateAsync({
       code: `PLANO ${String(order + 1).padStart(2, "0")}`,
       name: "Novo Plano V3",
       subtitle: "Unidade Individual",
@@ -341,21 +342,17 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
       order,
       isDefault: false,
     } as PlanoComercial);
-    const created = await db.planosComerciais.get(id as number);
-    if (created) startEdit(created);
   };
 
   const duplicatePlan = async (p: PlanoComercial) => {
     const order = planos.length ? Math.max(...planos.map((x) => x.order)) + 1 : 0;
     const { id: _omit, ...rest } = p;
-    const id = await db.planosComerciais.add({
+    await createPlanoMut.mutateAsync({
       ...rest,
       code: `${p.code} CÓPIA`,
       order,
       isDefault: false,
     } as PlanoComercial);
-    const created = await db.planosComerciais.get(id as number);
-    if (created) startEdit(created);
     notify({ title: "Plano duplicado", description: p.code, tone: "success" });
   };
 
@@ -363,10 +360,8 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
     const idx = planos.findIndex((x) => x.id === p.id);
     const target = planos[idx + dir];
     if (!target) return;
-    await db.transaction("rw", db.planosComerciais, async () => {
-      await db.planosComerciais.update(p.id!, { order: target.order });
-      await db.planosComerciais.update(target.id!, { order: p.order });
-    });
+    await updatePlanoMut.mutateAsync({ id: String(p.id!), patch: { order: target.order } });
+    await updatePlanoMut.mutateAsync({ id: String(target.id!), patch: { order: p.order } });
   };
 
   const importHtmlFile = async (file: File) => {
@@ -386,17 +381,15 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
       tone: "danger",
     });
     if (!ok) return;
-    await db.planosComerciais.delete(p.id!);
+    await deletePlanoMut.mutateAsync(String(p.id!));
     if (editingId === p.id) { setEditingId(null); setDraft(null); }
     notify({ title: "Plano excluído", description: p.code, tone: "success" });
   };
 
   const setDefault = async (p: PlanoComercial) => {
-    await db.transaction("rw", db.planosComerciais, async () => {
-      const all = await db.planosComerciais.toArray();
-      await Promise.all(all.filter((x) => x.isDefault && x.id !== p.id).map((x) => db.planosComerciais.update(x.id!, { isDefault: false })));
-      await db.planosComerciais.update(p.id!, { isDefault: true });
-    });
+    for (const x of planos) {
+      await updatePlanoMut.mutateAsync({ id: String(x.id!), patch: { isDefault: x.id === p.id } });
+    }
     notify({ title: "Plano padrão definido", description: p.code, tone: "gold" });
   };
 
@@ -408,10 +401,7 @@ function ManagePlansModal({ onClose }: { onClose: () => void }) {
       tone: "danger",
     });
     if (!ok) return;
-    await db.transaction("rw", db.planosComerciais, async () => {
-      await db.planosComerciais.clear();
-      await db.planosComerciais.bulkAdd(DEFAULT_PLANOS_V3 as PlanoComercial[]);
-    });
+    await clearAndSeedMut.mutateAsync(DEFAULT_PLANOS_V3 as PlanoComercial[]);
     setEditingId(null);
     setDraft(null);
     notify({ title: "Tabela Oficial V3 restaurada", tone: "success" });

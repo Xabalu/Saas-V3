@@ -9,51 +9,21 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as TemplatesRouteImport } from './routes/templates'
-import { Route as ProgressoRouteImport } from './routes/progresso'
-import { Route as NichosRouteImport } from './routes/nichos'
-import { Route as EscoposRouteImport } from './routes/escopos'
-import { Route as DashboardRouteImport } from './routes/dashboard'
-import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
-import { Route as ClientesRouteImport } from './routes/clientes'
-import { Route as ApresentarRouteImport } from './routes/apresentar'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ApresentacaoNotasRouteImport } from './routes/apresentacao.notas'
+import { Route as ApresentarRouteImport } from './routes/apresentar'
+import { Route as ClientesRouteImport } from './routes/clientes'
+import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
+import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as EscoposRouteImport } from './routes/escopos'
+import { Route as NichosRouteImport } from './routes/nichos'
+import { Route as ProgressoRouteImport } from './routes/progresso'
+import { Route as TemplatesRouteImport } from './routes/templates'
 import { Route as ApresentacaoIdRouteImport } from './routes/apresentacao.$id'
+import { Route as ApresentacaoNotasRouteImport } from './routes/apresentacao.notas'
 
-const TemplatesRoute = TemplatesRouteImport.update({
-  id: '/templates',
-  path: '/templates',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ProgressoRoute = ProgressoRouteImport.update({
-  id: '/progresso',
-  path: '/progresso',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const NichosRoute = NichosRouteImport.update({
-  id: '/nichos',
-  path: '/nichos',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EscoposRoute = EscoposRouteImport.update({
-  id: '/escopos',
-  path: '/escopos',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DashboardRoute = DashboardRouteImport.update({
-  id: '/dashboard',
-  path: '/dashboard',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ConfiguracoesRoute = ConfiguracoesRouteImport.update({
-  id: '/configuracoes',
-  path: '/configuracoes',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ClientesRoute = ClientesRouteImport.update({
-  id: '/clientes',
-  path: '/clientes',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApresentarRoute = ApresentarRouteImport.update({
@@ -61,19 +31,49 @@ const ApresentarRoute = ApresentarRouteImport.update({
   path: '/apresentar',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const ClientesRoute = ClientesRouteImport.update({
+  id: '/clientes',
+  path: '/clientes',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApresentacaoNotasRoute = ApresentacaoNotasRouteImport.update({
-  id: '/apresentacao/notas',
-  path: '/apresentacao/notas',
+const ConfiguracoesRoute = ConfiguracoesRouteImport.update({
+  id: '/configuracoes',
+  path: '/configuracoes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EscoposRoute = EscoposRouteImport.update({
+  id: '/escopos',
+  path: '/escopos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NichosRoute = NichosRouteImport.update({
+  id: '/nichos',
+  path: '/nichos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProgressoRoute = ProgressoRouteImport.update({
+  id: '/progresso',
+  path: '/progresso',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TemplatesRoute = TemplatesRouteImport.update({
+  id: '/templates',
+  path: '/templates',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApresentacaoIdRoute = ApresentacaoIdRouteImport.update({
   id: '/apresentacao/$id',
   path: '/apresentacao/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApresentacaoNotasRoute = ApresentacaoNotasRouteImport.update({
+  id: '/apresentacao/notas',
+  path: '/apresentacao/notas',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -175,53 +175,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/templates': {
-      id: '/templates'
-      path: '/templates'
-      fullPath: '/templates'
-      preLoaderRoute: typeof TemplatesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/progresso': {
-      id: '/progresso'
-      path: '/progresso'
-      fullPath: '/progresso'
-      preLoaderRoute: typeof ProgressoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/nichos': {
-      id: '/nichos'
-      path: '/nichos'
-      fullPath: '/nichos'
-      preLoaderRoute: typeof NichosRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/escopos': {
-      id: '/escopos'
-      path: '/escopos'
-      fullPath: '/escopos'
-      preLoaderRoute: typeof EscoposRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/dashboard': {
-      id: '/dashboard'
-      path: '/dashboard'
-      fullPath: '/dashboard'
-      preLoaderRoute: typeof DashboardRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/configuracoes': {
-      id: '/configuracoes'
-      path: '/configuracoes'
-      fullPath: '/configuracoes'
-      preLoaderRoute: typeof ConfiguracoesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/clientes': {
-      id: '/clientes'
-      path: '/clientes'
-      fullPath: '/clientes'
-      preLoaderRoute: typeof ClientesRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/apresentar': {
@@ -231,18 +189,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApresentarRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/clientes': {
+      id: '/clientes'
+      path: '/clientes'
+      fullPath: '/clientes'
+      preLoaderRoute: typeof ClientesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/apresentacao/notas': {
-      id: '/apresentacao/notas'
-      path: '/apresentacao/notas'
-      fullPath: '/apresentacao/notas'
-      preLoaderRoute: typeof ApresentacaoNotasRouteImport
+    '/configuracoes': {
+      id: '/configuracoes'
+      path: '/configuracoes'
+      fullPath: '/configuracoes'
+      preLoaderRoute: typeof ConfiguracoesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/escopos': {
+      id: '/escopos'
+      path: '/escopos'
+      fullPath: '/escopos'
+      preLoaderRoute: typeof EscoposRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/nichos': {
+      id: '/nichos'
+      path: '/nichos'
+      fullPath: '/nichos'
+      preLoaderRoute: typeof NichosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/progresso': {
+      id: '/progresso'
+      path: '/progresso'
+      fullPath: '/progresso'
+      preLoaderRoute: typeof ProgressoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/templates': {
+      id: '/templates'
+      path: '/templates'
+      fullPath: '/templates'
+      preLoaderRoute: typeof TemplatesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/apresentacao/$id': {
@@ -250,6 +243,13 @@ declare module '@tanstack/react-router' {
       path: '/apresentacao/$id'
       fullPath: '/apresentacao/$id'
       preLoaderRoute: typeof ApresentacaoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/apresentacao/notas': {
+      id: '/apresentacao/notas'
+      path: '/apresentacao/notas'
+      fullPath: '/apresentacao/notas'
+      preLoaderRoute: typeof ApresentacaoNotasRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -271,3 +271,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

@@ -1,8 +1,7 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useMemo, useState } from "react";
 import { Search, Play, ArrowLeft, ShieldCheck, MonitorPlay, Users, BookOpen, Check } from "lucide-react";
-import { db } from "@/lib/db";
+import { useClients, useTemplates, useNiches } from "@/hooks/use-turso";
 import { usePrivacyStore } from "@/lib/stores/privacy-store";
 
 export const Route = createFileRoute("/apresentar")({
@@ -27,9 +26,9 @@ const MEETINGS: Record<MeetingKey, { stage: string; label: string; sub: string }
 
 function StagePage() {
   const navigate = useNavigate();
-  const clients = useLiveQuery(() => db.clients.toArray(), []) ?? [];
-  const templates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
-  const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
+  const { data: clients = [] } = useClients();
+  const { data: templates = [] } = useTemplates();
+  const { data: niches = [] } = useNiches();
   const setPrivacy = usePrivacyStore((s) => s.setPrivacy);
 
   const [meeting, setMeeting] = useState<MeetingKey>("RN1");

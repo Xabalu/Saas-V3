@@ -17,7 +17,16 @@ import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight } from "lucide-react";
 
-import { db, ensureSeed, DEFAULT_COLUMNS, type Client, type StageKey, type RevenueType } from "@/lib/db";
+import { DEFAULT_COLUMNS, type Client, type StageKey, type RevenueType } from "@/lib/db";
+import {
+  useClients,
+  useNiches,
+  usePipelineColumns,
+  useTemplates,
+  useCreateClient,
+  useUpdateClient,
+  useDeleteClient,
+} from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
 import { useOperatorStore } from "@/lib/stores/operator-store";
 import { brl, parseBRLInput } from "@/lib/utils/currency";
@@ -59,14 +68,16 @@ const REQUIREMENTS: Partial<Record<StageKey, DeltaRequirement>> = {
 };
 
 function ProgressoPage() {
-  const columns = useLiveQuery(() => db.pipelineColumns.orderBy("order").toArray(), []) ?? [];
-  const clients = useLiveQuery(() => db.clients.toArray(), []) ?? [];
-  const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
+  const { data: columns = [] } = usePipelineColumns();
+  const { data: clients = [] } = useClients();
+  const { data: niches = [] } = useNiches();
+  const { data: templates = [] } = useTemplates();
+  const createClientMut = useCreateClient();
+  const updateClientMut = useUpdateClient();
+  const deleteClientMut = useDeleteClient();
   const operator = useOperatorStore((s) => s.operator);
   const navigate = useNavigate();
   const { confirm, notify } = useDialogs();
-
-  useEffect(() => { ensureSeed(); }, []);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -100,11 +111,8 @@ function ProgressoPage() {
 
   const performMove = async (client: Client, toStage: StageKey, delta?: Record<string, unknown>) => {
     const patch: Partial<Client> = { stage: toStage, updatedAt: Date.now(), ...(delta ?? {}) };
-    const history = [
-      ...client.history,
-      { at: Date.now(), operator, action: "move", from: client.stage, to: toStage, delta },
-    ];
-    await db.clients.update(client.id!, { ...patch, history });
+    const newEntry = { at: Date.now(), operator, action: "move", from: client.stage, to: toStage, delta };
+    await updateClientMut.mutateAsync({ id: String(client.id!), patch, newHistory: [newEntry] });
     setLandedId(client.id!);
     window.setTimeout(() => setLandedId((cur) => (cur === client.id! ? null : cur)), 900);
   };
@@ -152,7 +160,7 @@ function ProgressoPage() {
       tone: "danger",
     });
     if (!ok) return;
-    await db.clients.delete(id);
+    await deleteClientMut.mutateAsync(String(id));
     notify({ title: "Cadastro excluído", description: target?.name, tone: "success" });
   };
 
@@ -204,18 +212,18 @@ function ProgressoPage() {
                 onConvertUpsell={(c) => setUpsellTarget(c)}
                 onPresent={(c) => {
                   const nicheId = c.nicheId ?? niches[0]?.id;
-                  db.templates.where("type").equals(col.key === "proposta" ? "RN2" : "RN1").first().then(async (tpl) => {
-                    if (!tpl) {
-                      await confirm({
-                        title: "Nenhum template cadastrado",
-                        description: "Crie um template de reunião na Biblioteca de Templates antes de apresentar.",
-                        acknowledgeOnly: true,
-                        tone: "info",
-                      });
-                      return;
-                    }
-                    navigate({ to: "/templates/$id/apresentar", params: { id: String(tpl.id) }, search: { clientId: c.id!, nicheId: nicheId ?? 0 } });
-                  });
+                  const targetType = col.key === "proposta" ? "RN2" : "RN1";
+                  const tpl = templates.find((t) => t.type === targetType);
+                  if (!tpl) {
+                    void confirm({
+                      title: "Nenhum template cadastrado",
+                      description: "Crie um template de reunião na Biblioteca de Templates antes de apresentar.",
+                      acknowledgeOnly: true,
+                      tone: "info",
+                    });
+                    return;
+                  }
+                  navigate({ to: "/templates/$id/apresentar", params: { id: String(tpl.id) }, search: { clientId: c.id!, nicheId: nicheId ?? 0 } });
                 }}
                 onScope={(c) => navigate({ to: "/escopos", search: { clientId: c.id! } })}
                 showPresent={col.key === "diagnostico" || col.key === "proposta"}
@@ -627,7 +635,7 @@ function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { clie
 }
 
 function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: () => void }) {
-  const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
+  const { data: niches = [] } = useNiches();
   const operator = useOperatorStore((s) => s.operator);
   const [f, setF] = useState<Partial<Client>>({ responsible: operator });
   const [revenueType, setRevenueType] = useState<RevenueType>("recurring");
@@ -691,7 +699,7 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
       updatedAt: now,
     };
     try {
-      await db.clients.add(client);
+      await createClientMut.mutateAsync(client);
       onClose();
     } catch (err) {
       console.error(err);
@@ -875,7 +883,13 @@ function CurrencyInput({ value, onChange }: { value: number | undefined; onChang
 }
 
 function ManageColumnsModal({ onClose }: { onClose: () => void }) {
-  const columns = useLiveQuery(() => db.pipelineColumns.orderBy("order").toArray(), []) ?? [];
+  const { data: columns = [] } = usePipelineColumns();
+  const upsertColumnsMut = useUpsertPipelineColumns();
+
+  const updateColumnLocally = (col: PipelineColumn, patch: Partial<PipelineColumn>) => {
+    const next = columns.map((c) => (c.id === col.id ? { ...c, ...patch } : c));
+    void upsertColumnsMut.mutateAsync(next);
+  };
 
   const move = async (index: number, dir: -1 | 1) => {
     const target = index + dir;
@@ -883,20 +897,16 @@ function ManageColumnsModal({ onClose }: { onClose: () => void }) {
     const list = columns.slice();
     const [item] = list.splice(index, 1);
     list.splice(target, 0, item);
-    await db.transaction("rw", db.pipelineColumns, async () => {
-      for (let i = 0; i < list.length; i++) {
-        if (list[i].order !== i) await db.pipelineColumns.update(list[i].id!, { order: i });
-      }
-    });
+    const updated = list.map((c, i) => ({ ...c, order: i }));
+    await upsertColumnsMut.mutateAsync(updated);
   };
 
   const reset = async () => {
-    await db.transaction("rw", db.pipelineColumns, async () => {
-      for (const c of columns) {
-        const def = DEFAULT_COLUMNS.findIndex((d: { key: StageKey }) => d.key === c.key);
-        if (def >= 0 && c.order !== def) await db.pipelineColumns.update(c.id!, { order: def });
-      }
+    const updated = columns.map((c) => {
+      const def = DEFAULT_COLUMNS.findIndex((d: { key: StageKey }) => d.key === c.key);
+      return def >= 0 ? { ...c, order: def } : c;
     });
+    await upsertColumnsMut.mutateAsync(updated);
   };
 
   return (
@@ -905,8 +915,8 @@ function ManageColumnsModal({ onClose }: { onClose: () => void }) {
         {columns.map((c, i) => (
           <div key={c.id} className="flex items-center gap-2 rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-2">
             <span className="grid size-7 shrink-0 place-items-center rounded-md bg-[color:var(--surface-raised)] font-display text-[11px] text-[color:var(--slate-light)]">{i + 1}</span>
-            <input type="color" value={c.color} onChange={(e) => db.pipelineColumns.update(c.id!, { color: e.target.value })} className="h-8 w-10 cursor-pointer rounded" aria-label={`Cor da coluna ${c.label}`} />
-            <input className="input-field" value={c.label} onChange={(e) => db.pipelineColumns.update(c.id!, { label: e.target.value })} aria-label={`Nome da coluna ${c.label}`} />
+            <input type="color" value={c.color} onChange={(e) => updateColumnLocally(c, { color: e.target.value })} className="h-8 w-10 cursor-pointer rounded" aria-label={`Cor da coluna ${c.label}`} />
+            <input className="input-field" value={c.label} onChange={(e) => updateColumnLocally(c, { label: e.target.value })} aria-label={`Nome da coluna ${c.label}`} />
             <div className="flex shrink-0 flex-col gap-0.5">
               <button
                 onClick={() => move(i, -1)}

@@ -1,5 +1,4 @@
 import type { PlanDoc } from "./plan-doc";
-import Dexie, { type Table } from "dexie";
 
 export type StageKey =
   | "lead"
@@ -158,102 +157,6 @@ export interface PlanoComercial {
   doc?: PlanDoc;
 }
 
-class MethodDB extends Dexie {
-  clients!: Table<Client, number>;
-  niches!: Table<Niche, number>;
-  templates!: Table<Template, number>;
-  pipelineColumns!: Table<PipelineColumn, number>;
-  planosEscopos!: Table<PlanoEscopo, number>;
-  planosComerciais!: Table<PlanoComercial, number>;
-
-  constructor() {
-    super("saas-metodo-v3");
-    this.version(1).stores({
-      clients: "++id, stage, nicheId, order, createdAt, updatedAt",
-      niches: "++id, name, createdAt",
-      templates: "++id, type, name, createdAt",
-      pipelineColumns: "++id, key, order",
-      planosEscopos: "++id, name, isDefault",
-    });
-    this.version(2)
-      .stores({
-        niches: "++id, name, slug, createdAt, updatedAt",
-      })
-      .upgrade(async (tx) => {
-        await tx
-          .table("niches")
-          .toCollection()
-          .modify((n: any) => {
-            n.slug =
-              n.slug ??
-              String(n.name ?? "")
-                .normalize("NFD")
-                .replace(/[\u0300-\u036f]/g, "")
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, "-")
-                .replace(/^-+|-+$/g, "");
-            n.updatedAt = n.updatedAt ?? n.createdAt ?? Date.now();
-            n.questions = (n.questions ?? []).map((q: any, i: number) => ({
-              id: q.id ?? crypto.randomUUID(),
-              title: q.title ?? "",
-              body: q.body ?? q.text ?? "",
-              enabled: q.enabled ?? q.active ?? true,
-              order: q.order ?? i,
-              questionNumber: q.questionNumber ?? i + 1,
-            }));
-          });
-      });
-    this.version(3)
-      .stores({
-        planosComerciais: "++id, code, order, isDefault",
-      })
-      .upgrade(async (tx) => {
-        await tx
-          .table("clients")
-          .toCollection()
-          .modify((c: any) => {
-            c.revenueType = c.revenueType ?? "recurring";
-            c.lifecycleStage =
-              c.lifecycleStage ?? (c.stage === "cliente" ? "recurring_customer" : "lead");
-          });
-      });
-    this.version(4)
-      .stores({
-        planosComerciais: "++id, code, order, isDefault",
-      })
-      .upgrade(async (tx) => {
-        await tx
-          .table("planosComerciais")
-          .toCollection()
-          .modify((p: any) => {
-            p.customHtml = p.customHtml ?? "";
-            p.htmlFileName = p.htmlFileName ?? "";
-            p.useCustomHtml = p.useCustomHtml ?? false;
-          });
-      });
-    this.version(5).stores({
-      planosComerciais: "++id, code, order, isDefault",
-    });
-    // v6 — expurgo definitivo dos dados de demonstração semeados em versões anteriores.
-    this.version(6)
-      .stores({})
-      .upgrade(async (tx) => {
-        const DEMO_NICHE_SLUGS = ["odontologia", "estetica", "direito"];
-        const DEMO_TEMPLATES = ["Diagnóstico Padrão", "Proposta Comercial Padrão"];
-        const DEMO_PLANOS_ESCOPO = ["Bronze", "Prata", "Ouro"];
-        await tx.table("niches").filter((n: any) => DEMO_NICHE_SLUGS.includes(n?.slug)).delete();
-        await tx.table("templates").filter((t: any) => DEMO_TEMPLATES.includes(t?.name)).delete();
-        await tx
-          .table("planosEscopos")
-          .filter((p: any) => DEMO_PLANOS_ESCOPO.includes(p?.name))
-          .delete();
-      });
-  }
-}
-
-
-export const db = new MethodDB();
-
 export const DEFAULT_COLUMNS: Omit<PipelineColumn, "id">[] = [
   { key: "lead", label: "QUALIFICAÇÃO", color: "#c5a880", order: 0 },
   { key: "diagnostico", label: "REU. DIAGNÓSTICO", color: "#3b82f6", order: 1 },
@@ -275,30 +178,3 @@ export const DEFAULT_PLANOS_V3: Omit<PlanoComercial, "id">[] = [
   { code: "PLANO 01", name: "V3 Absoluto Dominante", subtitle: "Unidade Individual", variant: "absoluto", multi: false, tagline: "Google + Meta (Unidade Única)", price: 3467, setup: 2500, assessoria: 1867, combustivelGoogle: 800, combustivelMeta: 800, order: 4, isDefault: true },
   { code: "PLANO 02", name: "V3 Absoluto Dominante Multiunidade", subtitle: "Matriz + 1 Unidade", variant: "absoluto", multi: true, tagline: "Google + Meta (Multiunidade)", price: 6607, setup: 4500, assessoria: 3467, combustivelGoogle: 1600, combustivelMeta: 1600, order: 5, isDefault: false },
 ];
-
-async function seed() {
-  const colCount = await db.pipelineColumns.count();
-  if (colCount === 0) await db.pipelineColumns.bulkAdd(DEFAULT_COLUMNS as PipelineColumn[]);
-  else {
-    const hasUpsell = await db.pipelineColumns.where("key").equals("upsell").count();
-    if (!hasUpsell) {
-      const upsell = DEFAULT_COLUMNS.find((c) => c.key === "upsell")!;
-      const maxOrder = (await db.pipelineColumns.orderBy("order").last())?.order ?? 0;
-      await db.pipelineColumns.add({ ...upsell, order: maxOrder + 1 } as PipelineColumn);
-    }
-  }
-
-  const planosV3Count = await db.planosComerciais.count();
-  if (planosV3Count === 0) await db.planosComerciais.bulkAdd(DEFAULT_PLANOS_V3 as PlanoComercial[]);
-
-
-  // Sem dados de demonstração: nichos, templates e planos de escopo começam vazios
-  // e são preenchidos apenas com dados reais do operador / banco.
-}
-
-let seedPromise: Promise<void> | null = null;
-export function ensureSeed() {
-  if (typeof window === "undefined") return Promise.resolve();
-  if (!seedPromise) seedPromise = seed();
-  return seedPromise;
-}

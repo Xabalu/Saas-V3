@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useRef, useState } from "react";
-import { db } from "@/lib/db";
+import { useClients, useNiches, useTemplates } from "@/hooks/use-turso";
 import { brl } from "@/lib/utils/currency";
 import {
   Plus,
@@ -55,14 +54,10 @@ function useCountUp(value: number, duration = 900) {
 }
 
 function DashboardPage() {
-  const clientsRaw = useLiveQuery(() => db.clients.toArray(), []);
-  const nichesRaw = useLiveQuery(() => db.niches.toArray(), []);
-  const templatesRaw = useLiveQuery(() => db.templates.toArray(), []);
-  const loading = clientsRaw === undefined || nichesRaw === undefined || templatesRaw === undefined;
-
-  const clients = clientsRaw ?? [];
-  const niches = nichesRaw ?? [];
-  const templates = templatesRaw ?? [];
+  const { data: clients = [], isLoading: loadingClients } = useClients();
+  const { data: niches = [], isLoading: loadingNiches } = useNiches();
+  const { data: templates = [], isLoading: loadingTemplates } = useTemplates();
+  const loading = loadingClients || loadingNiches || loadingTemplates;
 
   const leadsAtivos = clients.filter(
     (c) => c.stage !== "cliente" && c.stage !== "proposta_excluida" && c.stage !== "proposta_recusada"

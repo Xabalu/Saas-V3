@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, Check, Search, BookOpen, Pencil, FileCode2, ListChecks, ArrowUp, ArrowDown, Wand2, AlertCircle } from "lucide-react";
-import { db, type Niche, type NicheQuestion } from "@/lib/db";
+import { type Niche, type NicheQuestion } from "@/lib/db";
+import { useNiches, useCreateNiche, useUpdateNiche, useDeleteNiche } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
 import { parseNicheMarkdown, serializeNicheMarkdown, slugify, SLUG_REGEX } from "@/lib/niche-markdown";
 
@@ -21,7 +21,9 @@ export const Route = createFileRoute("/nichos")({
 
 function NichosPage() {
   const { confirm, notify } = useDialogs();
-  const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
+  const { data: niches = [] } = useNiches();
+  const createNicheMut = useCreateNiche();
+  const deleteNicheMut = useDeleteNiche();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Niche | null>(null);
 
@@ -35,7 +37,7 @@ function NichosPage() {
 
   const addNiche = async () => {
     const now = Date.now();
-    const id = await db.niches.add({
+    await createNicheMut.mutateAsync({
       name: "Novo Nicho",
       slug: `novo-nicho-${String(now).slice(-4)}`,
       description: "",
@@ -45,8 +47,6 @@ function NichosPage() {
       createdAt: now,
       updatedAt: now,
     });
-    const created = await db.niches.get(id as number);
-    if (created) setEditing(created);
   };
 
   return (
@@ -88,7 +88,7 @@ function NichosPage() {
                       tone: "danger",
                     });
                     if (!ok) return;
-                    await db.niches.delete(n.id!);
+                    await deleteNicheMut.mutateAsync(String(n.id!));
                     notify({ title: "Nicho excluído", description: n.name, tone: "success" });
                   }}
                   className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20"
@@ -166,19 +166,24 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
     setTab("questions");
   };
 
+  const updateNicheMut = useUpdateNiche();
+
   const save = async () => {
     if (errors.length) return;
     const parsed = parseNicheMarkdown(md, n.questions);
     const useMd = md.trim().length > 0 && parsed.questions.length > 0;
     const questions = reindex(useMd ? parsed.questions : n.questions);
-    await db.niches.update(niche.id!, {
-      name: n.name.trim(),
-      slug: n.slug.trim(),
-      description: n.description ?? "",
-      systemInstructions: useMd ? parsed.systemInstructions : (n.systemInstructions ?? ""),
-      rawMarkdown: useMd ? md : serializeNicheMarkdown(questions, n.systemInstructions ?? ""),
-      questions,
-      updatedAt: Date.now(),
+    await updateNicheMut.mutateAsync({
+      id: String(niche.id!),
+      patch: {
+        name: n.name.trim(),
+        slug: n.slug.trim(),
+        description: n.description ?? "",
+        systemInstructions: useMd ? parsed.systemInstructions : (n.systemInstructions ?? ""),
+        rawMarkdown: useMd ? md : serializeNicheMarkdown(questions, n.systemInstructions ?? ""),
+        questions,
+        updatedAt: Date.now(),
+      },
     });
     onClose();
   };
