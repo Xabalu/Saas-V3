@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, Check, MonitorPlay, Play, Pencil, Search, Eye, FileUp, AlertCircle, Star } from "lucide-react";
 import { db, type Template, type Niche } from "@/lib/db";
+import { useDialogs } from "@/components/app-dialogs";
 
 export const Route = createFileRoute("/templates")({
   head: () => ({
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/templates")({
 });
 
 function TemplatesPage() {
+  const { confirm, notify } = useDialogs();
   const templates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
   const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
   const [q, setQ] = useState("");
@@ -93,7 +95,17 @@ function TemplatesPage() {
                 <div className="flex gap-1 opacity-0 transition group-hover:opacity-100">
                   <Link to="/apresentacao/$id" params={{ id: String(t.id) }} className="grid size-8 place-items-center rounded-md border border-[color:var(--info)]/40 bg-[color:var(--info)]/10 text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20" aria-label="Preview"><Eye className="size-3.5" /></Link>
                   <button onClick={() => setEditing(t)} className="grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--text-main)] transition hover:bg-[color:var(--navy-deep)]" aria-label="Editar"><Pencil className="size-3.5" /></button>
-                  <button onClick={async () => { if (confirm("Excluir template?")) await db.templates.delete(t.id!); }} className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20" aria-label="Excluir"><Trash2 className="size-3.5" /></button>
+                  <button onClick={async () => {
+                    const ok = await confirm({
+                      title: `Excluir o template "${t.name}"?`,
+                      description: `${t.slides.length} slide(s) serão removidos. Esta ação não pode ser desfeita.`,
+                      confirmLabel: "Excluir template",
+                      tone: "danger",
+                    });
+                    if (!ok) return;
+                    await db.templates.delete(t.id!);
+                    notify({ title: "Template excluído", description: t.name, tone: "success" });
+                  }} className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20" aria-label="Excluir"><Trash2 className="size-3.5" /></button>
                 </div>
               </div>
             </div>

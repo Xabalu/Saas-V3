@@ -71,7 +71,18 @@ function DashboardPage() {
   const pipelineEstimado = clients
     .filter((c) => c.stage !== "cliente")
     .reduce((s, c) => s + (c.proposalValue ?? c.estimatedValue ?? 0), 0);
-  const faturamentoMensal = ativos.reduce((s, c) => s + (c.closedValue ?? 0), 0);
+  // MRR = apenas contratos recorrentes (gestão de tráfego).
+  const mrr = ativos
+    .filter((c) => c.revenueType !== "transactional")
+    .reduce((s, c) => s + (c.closedValue ?? 0), 0);
+
+  // Receita pontual (clientes transacionais) faturada no mês corrente — soma como "extra".
+  const monthStart = (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); })();
+  const receitaPontualMes = clients
+    .filter((c) => c.revenueType === "transactional" && (c.oneOffAt ?? c.createdAt) >= monthStart)
+    .reduce((s, c) => s + (c.oneOffValue ?? 0), 0);
+  const faturamentoMensal = mrr;
+  const upsellFila = clients.filter((c) => c.stage === "upsell").length;
   const conversao = clients.length ? (ativos.length / clients.length) * 100 : 0;
 
   const recent = [...clients].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
@@ -126,10 +137,26 @@ function DashboardPage() {
           </>
         ) : (
           <>
-            <Kpi label="Faturamento Mensal" value={faturamentoMensal} format="brl" note="Receita recorrente real" tone="gold" tip={`${ativos.length} contrato(s) ativo(s) somados`} />
+            <Kpi
+              label="Faturamento Mensal"
+              value={faturamentoMensal}
+              format="brl"
+              note="Receita recorrente (MRR)"
+              tone="gold"
+              tip={`${ativos.length} contrato(s) recorrente(s) somados`}
+              extra={receitaPontualMes > 0 ? `+ ${brl(receitaPontualMes)} em serviços pontuais neste mês` : undefined}
+            />
             <Kpi label="Leads em Negociação" value={leadsAtivos} note="Cadastros no funil ativo" tone="neutral" tip="Exclui clientes fechados, recusados e excluídos" />
             <Kpi label="Taxa de Conversão" value={conversao} format="pct" note="Leads que viraram cliente" tone="success" tip={`${ativos.length} de ${clients.length} registros`} />
-            <Kpi label="Pipeline Estimado" value={pipelineEstimado} format="brl" note="Oportunidades em aberto" tone="gold" tip="Soma dos valores de proposta em negociação" />
+            <Kpi
+              label="Pipeline Estimado"
+              value={pipelineEstimado}
+              format="brl"
+              note="Oportunidades em aberto"
+              tone="gold"
+              tip="Soma dos valores de proposta em negociação"
+              extra={upsellFila > 0 ? `${upsellFila} cliente(s) na fila de upsell` : undefined}
+            />
           </>
         )}
       </div>
@@ -360,6 +387,7 @@ function Kpi({
   tone,
   format,
   tip,
+  extra,
 }: {
   label: string;
   value: number;
@@ -367,6 +395,7 @@ function Kpi({
   tone: "gold" | "success" | "neutral";
   format?: "brl" | "pct";
   tip?: string;
+  extra?: string;
 }) {
   const animated = useCountUp(value);
   const text = format === "brl" ? brl(animated) : format === "pct" ? `${animated.toFixed(1)}%` : Math.round(animated).toLocaleString("pt-BR");
@@ -378,7 +407,7 @@ function Kpi({
       data-tip={tip}
       tabIndex={0}
       role="group"
-      aria-label={`${label}: ${text}. ${note}`}
+      aria-label={`${label}: ${text}. ${note}${extra ? `. ${extra}` : ""}`}
     >
       <div className="label-micro">{label}</div>
       <div className="num-tabular mt-2 font-display text-[1.75rem] leading-none transition-colors duration-200 group-hover:text-[color:var(--gold-accent)]">
@@ -388,6 +417,11 @@ function Kpi({
         <ArrowUpRight className="icon-slide size-3.5" />
         <span className="text-[color:var(--slate-light)]">{note}</span>
       </div>
+      {extra && (
+        <div className="mt-2 inline-flex rounded-md border border-[color:var(--info)]/35 bg-[color:var(--info)]/10 px-2 py-1 text-[10px] font-semibold text-[color:var(--info)]">
+          {extra}
+        </div>
+      )}
     </div>
   );
 }

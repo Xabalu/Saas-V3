@@ -9,14 +9,16 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragOverEvent,
   type DragStartEvent,
   useDroppable,
 } from "@dnd-kit/core";
 import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronLeft, ChevronRight, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight } from "lucide-react";
 
-import { db, ensureSeed, type Client, type StageKey } from "@/lib/db";
+import { db, ensureSeed, type Client, type StageKey, type RevenueType } from "@/lib/db";
+import { useDialogs } from "@/components/app-dialogs";
 import { useOperatorStore } from "@/lib/stores/operator-store";
 import { brl, parseBRLInput } from "@/lib/utils/currency";
 import { maskCpfCnpj, maskWhatsapp } from "@/lib/utils/mask";
@@ -32,6 +34,9 @@ export const Route = createFileRoute("/progresso")({
   }),
   component: ProgressoPage,
 });
+
+/** SLA padrão (em dias) para trabalhar o upsell de um cliente transacional. */
+const UPSELL_SLA_DAYS = 7;
 
 type DeltaRequirement = { field: keyof Client; label: string; type: "text" | "number" | "cpf-cnpj" | "textarea" | "niche" }[];
 
@@ -59,6 +64,7 @@ function ProgressoPage() {
   const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
   const operator = useOperatorStore((s) => s.operator);
   const navigate = useNavigate();
+  const { confirm, notify } = useDialogs();
 
   useEffect(() => { ensureSeed(); }, []);
 
@@ -68,6 +74,9 @@ function ProgressoPage() {
   const [pendingMove, setPendingMove] = useState<{ client: Client; toStage: StageKey } | null>(null);
   const [showNew, setShowNew] = useState<"lead" | "cliente" | null>(null);
   const [showColumns, setShowColumns] = useState(false);
+  const [overStage, setOverStage] = useState<StageKey | null>(null);
+  const [landedId, setLandedId] = useState<number | null>(null);
+  const [upsellTarget, setUpsellTarget] = useState<Client | null>(null);
 
   const grouped = useMemo(() => {
     const map = new Map<StageKey, Client[]>();
@@ -96,11 +105,28 @@ function ProgressoPage() {
       { at: Date.now(), operator, action: "move", from: client.stage, to: toStage, delta },
     ];
     await db.clients.update(client.id!, { ...patch, history });
+    setLandedId(client.id!);
+    window.setTimeout(() => setLandedId((cur) => (cur === client.id! ? null : cur)), 900);
   };
 
-  const onDragStart = (e: DragStartEvent) => setActiveId(Number(e.active.id));
+  const onDragStart = (e: DragStartEvent) => {
+    setActiveId(Number(e.active.id));
+    setOverStage(null);
+  };
+
+  const onDragOver = (e: DragOverEvent) => {
+    const overId = e.over ? String(e.over.id) : "";
+    setOverStage(overId.startsWith("col:") ? (overId.slice(4) as StageKey) : null);
+  };
+
+  const onDragCancel = () => {
+    setActiveId(null);
+    setOverStage(null);
+  };
+
   const onDragEnd = async (e: DragEndEvent) => {
     setActiveId(null);
+    setOverStage(null);
     const { active, over } = e;
     if (!over) return;
     const overId = String(over.id);
@@ -116,8 +142,31 @@ function ProgressoPage() {
   };
 
   const deleteClient = async (id: number) => {
-    if (!confirm("Excluir este cadastro?")) return;
+    const target = clients.find((c) => c.id === id);
+    const ok = await confirm({
+      title: "Excluir este cadastro?",
+      description: target
+        ? `“${target.name}” e todo o histórico de movimentações serão removidos do funil. Esta ação não pode ser desfeita.`
+        : "O cadastro e todo o histórico serão removidos do funil.",
+      confirmLabel: "Excluir cadastro",
+      tone: "danger",
+    });
+    if (!ok) return;
     await db.clients.delete(id);
+    notify({ title: "Cadastro excluído", description: target?.name, tone: "success" });
+  };
+
+  const finishOneOff = async (client: Client) => {
+    const ok = await confirm({
+      title: "Concluir entrega do serviço pontual?",
+      description: `“${client.name}” entra na Fila de Upsell com SLA de 7 dias para a oferta de Gestão de Tráfego.`,
+      confirmLabel: "Concluir e abrir upsell",
+      tone: "gold",
+    });
+    if (!ok) return;
+    const due = Date.now() + UPSELL_SLA_DAYS * 86400000;
+    await performMove(client, "upsell", { upsellDueAt: due, lifecycleStage: "transactional_customer", revenueType: "transactional" });
+    notify({ title: "Oportunidade de upsell criada", description: `SLA até ${new Date(due).toLocaleDateString("pt-BR")}`, tone: "gold" });
   };
 
   return (
@@ -135,11 +184,11 @@ function ProgressoPage() {
         </div>
       </div>
 
-      <div className="relative">
-        <HoverArrow direction="left" scrollRef={scrollRef} />
-        <HoverArrow direction="right" scrollRef={scrollRef} />
-        <div ref={scrollRef} className="kanban-scroll flex gap-3 pb-3">
-          <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+      <DndContext sensors={sensors} onDragStart={onDragStart} onDragOver={onDragOver} onDragCancel={onDragCancel} onDragEnd={onDragEnd}>
+        <div className="relative">
+          <EdgeScroller direction="left" scrollRef={scrollRef} />
+          <EdgeScroller direction="right" scrollRef={scrollRef} />
+          <div ref={scrollRef} className="kanban-scroll flex gap-3 pb-3">
             {columns.map((col) => (
               <Column
                 key={col.key}
@@ -147,11 +196,24 @@ function ProgressoPage() {
                 label={col.label}
                 color={col.color}
                 items={grouped.get(col.key) ?? []}
+                isOver={overStage === col.key}
+                draggingFrom={activeClient?.stage ?? null}
+                landedId={landedId}
                 onDelete={deleteClient}
+                onFinishOneOff={finishOneOff}
+                onConvertUpsell={(c) => setUpsellTarget(c)}
                 onPresent={(c) => {
                   const nicheId = c.nicheId ?? niches[0]?.id;
-                  db.templates.where("type").equals(col.key === "proposta" ? "RN2" : "RN1").first().then((tpl) => {
-                    if (!tpl) { alert("Cadastre um template primeiro."); return; }
+                  db.templates.where("type").equals(col.key === "proposta" ? "RN2" : "RN1").first().then(async (tpl) => {
+                    if (!tpl) {
+                      await confirm({
+                        title: "Nenhum template cadastrado",
+                        description: "Crie um template de reunião na Biblioteca de Templates antes de apresentar.",
+                        acknowledgeOnly: true,
+                        tone: "info",
+                      });
+                      return;
+                    }
                     navigate({ to: "/templates/$id/apresentar", params: { id: String(tpl.id) }, search: { clientId: c.id!, nicheId: nicheId ?? 0 } });
                   });
                 }}
@@ -159,12 +221,13 @@ function ProgressoPage() {
                 showPresent={col.key === "diagnostico" || col.key === "proposta"}
               />
             ))}
-            <DragOverlay>
-              {activeClient && <ClientCard client={activeClient} dragging />}
-            </DragOverlay>
-          </DndContext>
+          </div>
         </div>
-      </div>
+        <DragOverlay dropAnimation={{ duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }}>
+          {activeClient && <ClientCard client={activeClient} dragging />}
+        </DragOverlay>
+      </DndContext>
+
 
       {pendingMove && (
         <StageDeltaModal
@@ -175,6 +238,23 @@ function ProgressoPage() {
           onSubmit={async (delta) => {
             await performMove(pendingMove.client, pendingMove.toStage, delta);
             setPendingMove(null);
+          }}
+        />
+      )}
+
+      {upsellTarget && (
+        <UpsellConvertModal
+          client={upsellTarget}
+          onClose={() => setUpsellTarget(null)}
+          onConfirm={async (mrr) => {
+            await performMove(upsellTarget, "cliente", {
+              revenueType: "recurring",
+              lifecycleStage: "recurring_customer",
+              closedValue: mrr,
+              upsellDueAt: undefined,
+            });
+            setUpsellTarget(null);
+            notify({ title: "Upsell convertido em MRR", description: `${upsellTarget.name} · ${brl(mrr)}/mês`, tone: "success" });
           }}
         />
       )}
@@ -216,47 +296,104 @@ function NewDropdown({ onPick }: { onPick: (k: "lead" | "cliente") => void }) {
   );
 }
 
-function HoverArrow({ direction, scrollRef }: { direction: "left" | "right"; scrollRef: React.RefObject<HTMLDivElement | null> }) {
-  const [show, setShow] = useState(false);
+function EdgeScroller({ direction, scrollRef }: { direction: "left" | "right"; scrollRef: React.RefObject<HTMLDivElement | null> }) {
+  const [canScroll, setCanScroll] = useState(false);
+  const rafRef = useRef<number | null>(null);
+  const speedRef = useRef(0);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const check = () => setShow(el.scrollWidth > el.clientWidth);
+    const check = () => {
+      const overflow = el.scrollWidth - el.clientWidth;
+      if (overflow <= 4) return setCanScroll(false);
+      setCanScroll(direction === "left" ? el.scrollLeft > 4 : el.scrollLeft < overflow - 4);
+    };
     check();
+    el.addEventListener("scroll", check, { passive: true });
     const ro = new ResizeObserver(check);
     ro.observe(el);
-    // Also react to children being added/removed (new columns/cards) which
-    // changes scrollWidth without triggering ResizeObserver on the container.
     const mo = new MutationObserver(check);
     mo.observe(el, { childList: true, subtree: true });
-    return () => { ro.disconnect(); mo.disconnect(); };
-  }, [scrollRef]);
-  if (!show) return null;
+    return () => { el.removeEventListener("scroll", check); ro.disconnect(); mo.disconnect(); };
+  }, [scrollRef, direction]);
+
+  const stop = () => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+    speedRef.current = 0;
+  };
+  useEffect(() => stop, []);
+
+  const start = () => {
+    if (rafRef.current !== null) return;
+    const step = () => {
+      const el = scrollRef.current;
+      if (!el) return stop();
+      // Aceleração suave: começa lento e atinge a velocidade máxima em ~300ms.
+      speedRef.current = Math.min(18, speedRef.current + 1.2);
+      el.scrollLeft += direction === "left" ? -speedRef.current : speedRef.current;
+      rafRef.current = requestAnimationFrame(step);
+    };
+    rafRef.current = requestAnimationFrame(step);
+  };
+
+  const page = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: (direction === "left" ? -1 : 1) * Math.round(el.clientWidth * 0.8), behavior: "smooth" });
+  };
+
   const Icon = direction === "left" ? ChevronLeft : ChevronRight;
   return (
     <button
-      onMouseEnter={() => {
-        const el = scrollRef.current; if (!el) return;
-        const id = setInterval(() => el.scrollBy({ left: direction === "left" ? -20 : 20, behavior: "auto" }), 16);
-        (window as any).__kbTimer = id;
-      }}
-      onMouseLeave={() => clearInterval((window as any).__kbTimer)}
-      className={`absolute top-1/2 z-20 grid size-10 -translate-y-1/2 place-items-center rounded-full border border-[color:var(--border-glass)] bg-[color:var(--navy-surface)]/90 text-[color:var(--gold-accent)] shadow-lg backdrop-blur ${direction === "left" ? "left-1" : "right-1"}`}
-      aria-label={direction === "left" ? "Rolar para esquerda" : "Rolar para direita"}
+      type="button"
+      data-active={canScroll}
+      aria-hidden={!canScroll}
+      tabIndex={canScroll ? 0 : -1}
+      className={`kb-edge kb-edge--${direction}`}
+      style={{ pointerEvents: canScroll ? "auto" : "none" }}
+      onMouseEnter={start}
+      onMouseLeave={stop}
+      onBlur={stop}
+      onClick={() => { stop(); page(); }}
+      aria-label={direction === "left" ? "Rolar funil para a esquerda" : "Rolar funil para a direita"}
     >
-      <Icon className="size-5" />
+      <span className="kb-edge__btn">
+        <Icon className="size-5" />
+      </span>
     </button>
   );
 }
 
-function Column({ stage, label, color, items, onDelete, onPresent, onScope, showPresent }: {
-  stage: StageKey; label: string; color: string; items: Client[];
-  onDelete: (id: number) => void; onPresent: (c: Client) => void; onScope: (c: Client) => void; showPresent: boolean;
-}) {
-  const { setNodeRef, isOver } = useDroppable({ id: `col:${stage}` });
+type ColumnProps = {
+  stage: StageKey;
+  label: string;
+  color: string;
+  items: Client[];
+  isOver: boolean;
+  draggingFrom: StageKey | null;
+  landedId: number | null;
+  onDelete: (id: number) => void;
+  onPresent: (c: Client) => void;
+  onScope: (c: Client) => void;
+  onFinishOneOff: (c: Client) => void;
+  onConvertUpsell: (c: Client) => void;
+  showPresent: boolean;
+};
+
+function Column({ stage, label, color, items, isOver, draggingFrom, landedId, onDelete, onPresent, onScope, onFinishOneOff, onConvertUpsell, showPresent }: ColumnProps) {
+  const { setNodeRef } = useDroppable({ id: `col:${stage}` });
   const total = items.reduce((s, c) => s + (c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0), 0);
+  const landedHere = landedId != null && items.some((c) => c.id === landedId);
+  const willReceive = isOver && draggingFrom !== null && draggingFrom !== stage;
   return (
-    <div ref={setNodeRef} className={`flex w-[280px] shrink-0 flex-col rounded-xl border bg-[color:var(--navy-surface)] transition ${isOver ? "border-[color:var(--gold-accent)]" : "border-[color:var(--border-card)]"}`}>
+    <div
+      ref={setNodeRef}
+      data-over={isOver ? "true" : "false"}
+      data-dropping={landedHere ? "true" : "false"}
+      className="kb-column flex w-[280px] shrink-0 flex-col rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-surface)]"
+    >
       <div className="flex items-center justify-between border-b border-[color:var(--border-card)] px-3 py-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <span className="size-2 shrink-0 rounded-full" style={{ background: color }} />
@@ -267,40 +404,84 @@ function Column({ stage, label, color, items, onDelete, onPresent, onScope, show
       <div className="px-3 py-1.5 text-[10px] text-[color:var(--slate-light)]">Total: <span className="font-semibold text-[color:var(--text-main)]">{brl(total)}</span></div>
       <SortableContext items={items.map((i) => i.id!)} strategy={verticalListSortingStrategy}>
         <div className="flex max-h-[calc(100vh-260px)] flex-col gap-2 overflow-y-auto px-2 pb-2 scrollbar-hidden">
+          {willReceive && (
+            <div className="kb-dropzone" aria-live="polite">
+              <MoveRight className="size-3.5" /> Mover para {label}
+            </div>
+          )}
           {items.map((c) => (
-            <SortableCard key={c.id} client={c} onDelete={onDelete} onPresent={onPresent} onScope={onScope} showPresent={showPresent} />
+            <SortableCard
+              key={c.id}
+              client={c}
+              landed={landedId === c.id}
+              onDelete={onDelete}
+              onPresent={onPresent}
+              onScope={onScope}
+              onFinishOneOff={onFinishOneOff}
+              onConvertUpsell={onConvertUpsell}
+              showPresent={showPresent}
+            />
           ))}
-          {items.length === 0 && <div className="rounded-md border border-dashed border-[color:var(--border-card)] p-4 text-center text-xs text-[color:var(--slate-light)]">Solte um card aqui</div>}
+          {items.length === 0 && !willReceive && (
+            <div className="rounded-md border border-dashed border-[color:var(--border-card)] p-4 text-center text-xs text-[color:var(--slate-light)]">Solte um card aqui</div>
+          )}
         </div>
       </SortableContext>
     </div>
   );
 }
 
-function SortableCard(props: { client: Client; onDelete: (id: number) => void; onPresent: (c: Client) => void; onScope: (c: Client) => void; showPresent: boolean }) {
+type CardActions = {
+  onDelete?: (id: number) => void;
+  onPresent?: (c: Client) => void;
+  onScope?: (c: Client) => void;
+  onFinishOneOff?: (c: Client) => void;
+  onConvertUpsell?: (c: Client) => void;
+  showPresent?: boolean;
+};
+
+function SortableCard(props: CardActions & { client: Client; landed?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: props.client.id! });
-  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 };
+  const style = { transform: CSS.Transform.toString(transform), transition };
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
+    <div ref={setNodeRef} style={style} {...attributes} {...listeners} className={`kb-card ${isDragging ? "kb-card--ghost" : ""} ${props.landed ? "kb-card--landed" : ""}`}>
       <ClientCard {...props} />
     </div>
   );
 }
 
-function ClientCard({ client, onDelete, onPresent, onScope, showPresent, dragging }: { client: Client; onDelete?: (id: number) => void; onPresent?: (c: Client) => void; onScope?: (c: Client) => void; showPresent?: boolean; dragging?: boolean }) {
+function daysLeft(due?: number) {
+  if (!due) return null;
+  return Math.ceil((due - Date.now()) / 86400000);
+}
+
+function ClientCard({ client, onDelete, onPresent, onScope, onFinishOneOff, onConvertUpsell, showPresent, dragging }: CardActions & { client: Client; dragging?: boolean }) {
+  const isTransactional = client.revenueType === "transactional";
   const isClient = client.stage === "cliente";
-  const value = client.closedValue ?? client.proposalValue ?? client.estimatedValue ?? 0;
+  const inUpsell = client.stage === "upsell";
+  const value = isTransactional && !isClient ? (client.oneOffValue ?? 0) : (client.closedValue ?? client.proposalValue ?? client.estimatedValue ?? 0);
+  const sla = daysLeft(client.upsellDueAt);
+
+  const badge = inUpsell
+    ? { label: "Fila de Upsell", color: "var(--warning, #eab308)" }
+    : isTransactional
+      ? { label: "Transacional", color: "var(--info)" }
+      : isClient
+        ? { label: "Cliente Ativo", color: "var(--success)" }
+        : { label: "Lead", color: "var(--gold-accent)" };
+
   return (
-    <div className={`glass-card select-none p-3 ${dragging ? "gold-glow" : ""}`}>
+    <div className={`glass-card select-none p-3 ${dragging ? "kb-card--overlay gold-glow" : ""}`}>
       <div className="mb-1.5 flex items-center justify-between">
         <span
-          className="rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider"
-          style={{ background: isClient ? "color-mix(in oklab, var(--success) 25%, transparent)" : "color-mix(in oklab, var(--gold-accent) 25%, transparent)", color: isClient ? "var(--success)" : "var(--gold-accent)" }}
+          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider"
+          style={{ background: `color-mix(in oklab, ${badge.color} 22%, transparent)`, color: badge.color }}
         >
-          {isClient ? "Cliente Ativo" : "Lead"}
+          {inUpsell ? <ArrowUpRight className="size-2.5" /> : isTransactional ? <Zap className="size-2.5" /> : isClient ? <Repeat className="size-2.5" /> : null}
+          {badge.label}
         </span>
         {onDelete && (
-          <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onDelete(client.id!)} className="text-[color:var(--slate-light)] hover:text-[color:var(--danger)]" aria-label="Excluir">
+          <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onDelete(client.id!)} className="text-[color:var(--slate-light)] transition hover:text-[color:var(--danger)]" aria-label="Excluir">
             <Trash2 className="size-3.5" />
           </button>
         )}
@@ -308,22 +489,50 @@ function ClientCard({ client, onDelete, onPresent, onScope, showPresent, draggin
       <div data-private className="truncate text-sm font-semibold">{client.name}</div>
       {client.company && <div data-private className="truncate text-xs text-[color:var(--slate-light)]">{client.company}</div>}
       {value > 0 && (
-        <div className="mt-2 inline-flex rounded-md bg-[color:var(--navy-deep)] px-2 py-1 text-xs font-semibold text-[color:var(--gold-accent)]">{brl(value)}</div>
+        <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-[color:var(--navy-deep)] px-2 py-1 text-xs font-semibold text-[color:var(--gold-accent)]">
+          {brl(value)}
+          <span className="text-[9px] font-bold uppercase tracking-wider text-[color:var(--slate-light)]">{isTransactional && !isClient ? "pontual" : "/mês"}</span>
+        </div>
+      )}
+      {isTransactional && client.oneOffService && (
+        <div className="mt-1.5 truncate text-[11px] text-[color:var(--slate-light)]" title={client.oneOffService}>Serviço: {client.oneOffService}</div>
+      )}
+      {inUpsell && sla !== null && (
+        <div
+          className="mt-2 flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] font-semibold"
+          style={{
+            background: sla < 0 ? "color-mix(in oklab, var(--danger) 14%, transparent)" : "color-mix(in oklab, var(--gold-accent) 12%, transparent)",
+            color: sla < 0 ? "var(--danger)" : "var(--gold-accent)",
+          }}
+        >
+          <Clock className="size-3" />
+          {sla < 0 ? `SLA vencida há ${Math.abs(sla)}d` : sla === 0 ? "SLA vence hoje" : `Contatar em ${sla}d`}
+        </div>
       )}
       {client.whatsapp && (
         <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[color:var(--slate-light)]">
           <MessageCircle className="size-3" /> {client.whatsapp}
         </div>
       )}
-      {(onPresent || onScope) && (
-        <div className="mt-3 flex gap-1.5">
+      {(onPresent || onScope || onFinishOneOff || onConvertUpsell) && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
           {showPresent && onPresent && (
-            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onPresent(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--border-glass)] px-2 py-1.5 text-[11px] font-medium text-[color:var(--gold-accent)] hover:bg-[color:var(--navy-deep)]">
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onPresent(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--border-glass)] px-2 py-1.5 text-[11px] font-medium text-[color:var(--gold-accent)] transition hover:bg-[color:var(--navy-deep)]">
               <Play className="size-3" /> Apresentar
             </button>
           )}
+          {isTransactional && isClient && onFinishOneOff && (
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onFinishOneOff(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--info)]/40 bg-[color:var(--info)]/10 px-2 py-1.5 text-[11px] font-medium text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20">
+              <CheckCircle2 className="size-3" /> Concluir entrega
+            </button>
+          )}
+          {inUpsell && onConvertUpsell && (
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onConvertUpsell(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--gold-accent)]/50 bg-[color:var(--gold-accent)]/12 px-2 py-1.5 text-[11px] font-semibold text-[color:var(--gold-accent)] transition hover:bg-[color:var(--gold-accent)]/22">
+              <ArrowUpRight className="size-3" /> Converter em MRR
+            </button>
+          )}
           {onScope && (
-            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onScope(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--border-card)] px-2 py-1.5 text-[11px] font-medium text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)]">
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onScope(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--border-card)] px-2 py-1.5 text-[11px] font-medium text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)]">
               <FileSpreadsheet className="size-3" /> Escopo
             </button>
           )}
@@ -421,6 +630,8 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
   const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
   const operator = useOperatorStore((s) => s.operator);
   const [f, setF] = useState<Partial<Client>>({ responsible: operator });
+  const [revenueType, setRevenueType] = useState<RevenueType>("recurring");
+  const isOneOff = kind === "cliente" && revenueType === "transactional";
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -431,6 +642,8 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
     if (!f.name?.trim()) e.name = "Nome é obrigatório";
     if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) e.email = "E-mail inválido";
     if (kind === "cliente" && !f.cpfCnpj?.trim()) e.cpfCnpj = "CNPJ/CPF é obrigatório para cliente ativo";
+    if (isOneOff && !f.oneOffService?.trim()) e.oneOffService = "Descreva o serviço pontual vendido";
+    if (isOneOff && !f.oneOffValue) e.oneOffValue = "Informe o valor da venda pontual";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -452,10 +665,28 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
       nicheId: f.nicheId || undefined,
       responsible: f.responsible?.trim() || operator,
       estimatedValue: kind === "lead" ? f.estimatedValue : undefined,
-      closedValue: kind === "cliente" ? f.closedValue : undefined,
+      closedValue: kind === "cliente" && !isOneOff ? f.closedValue : undefined,
+      revenueType: kind === "lead" ? "recurring" : revenueType,
+      lifecycleStage:
+        kind === "lead" ? "lead" : isOneOff ? "transactional_customer" : "recurring_customer",
+      oneOffService: isOneOff ? f.oneOffService?.trim() : undefined,
+      oneOffValue: isOneOff ? f.oneOffValue : undefined,
+      oneOffAt: isOneOff ? now : undefined,
+      upsellDueAt: isOneOff ? now + UPSELL_SLA_DAYS * 86400000 : undefined,
       stage: kind === "lead" ? "lead" : "cliente",
       order: now,
-      history: [{ at: now, operator, action: kind === "lead" ? "Novo lead criado" : "Novo cliente ativo criado" }],
+      history: [
+        {
+          at: now,
+          operator,
+          action:
+            kind === "lead"
+              ? "Novo lead criado"
+              : isOneOff
+                ? "Novo cliente transacional criado"
+                : "Novo cliente ativo criado",
+        },
+      ],
       createdAt: now,
       updatedAt: now,
     };
@@ -480,7 +711,7 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
   return (
     <Modal
       title={isLead ? "Cadastrar Novo Lead" : "Cadastrar Novo Cliente"}
-      subtitle={isLead ? "Entra direto na coluna Qualificação do funil." : "Entra direto como Cliente Ativo."}
+      subtitle={isLead ? "Entra direto na coluna Qualificação do funil." : isOneOff ? "Venda pontual: entra como Cliente Ativo e gera fila de upsell." : "Entra direto como Cliente Ativo com receita recorrente."}
       onClose={onClose}
       wide
       footer={
@@ -527,6 +758,24 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
         </FieldGroup>
 
         <FieldGroup title="Comercial">
+          {!isLead && (
+            <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <RevenueTypeOption
+                active={revenueType === "recurring"}
+                onClick={() => setRevenueType("recurring")}
+                icon={<Repeat className="size-3.5" />}
+                title="Receita recorrente"
+                description="Gestão de tráfego — soma no MRR do mês."
+              />
+              <RevenueTypeOption
+                active={revenueType === "transactional"}
+                onClick={() => setRevenueType("transactional")}
+                icon={<Zap className="size-3.5" />}
+                title="Cliente transacional"
+                description="Serviço pontual (isca) — soma como extra e vira upsell."
+              />
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Nicho">
               <SelectField
@@ -542,12 +791,27 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
               <Field label="Valor Estimado">
                 <CurrencyInput value={f.estimatedValue} onChange={(v) => setF({ ...f, estimatedValue: v })} />
               </Field>
+            ) : isOneOff ? (
+              <Field label="Valor da venda pontual" required error={errors.oneOffValue}>
+                <CurrencyInput value={f.oneOffValue} onChange={(v) => setF({ ...f, oneOffValue: v })} />
+              </Field>
             ) : (
-              <Field label="Valor Real Fechado">
+              <Field label="Valor Real Fechado (mensal)">
                 <CurrencyInput value={f.closedValue} onChange={(v) => setF({ ...f, closedValue: v })} />
               </Field>
             )}
+            {isOneOff && (
+              <Field label="Serviço pontual" required error={errors.oneOffService}>
+                <input className="input-field" placeholder="Ex.: Criação da Ficha do Google" value={f.oneOffService ?? ""} onChange={(e) => setF({ ...f, oneOffService: e.target.value })} />
+              </Field>
+            )}
           </div>
+          {isOneOff && (
+            <p className="mt-3 flex items-start gap-1.5 rounded-md border border-[color:var(--info)]/35 bg-[color:var(--info)]/10 p-2.5 text-[11px] text-[color:var(--info)]">
+              <Zap className="mt-0.5 size-3 shrink-0" />
+              Receita pontual não entra no MRR: aparece no Dashboard como “+ extras do mês” e abre uma SLA de {UPSELL_SLA_DAYS} dias na Fila de Upsell.
+            </p>
+          )}
         </FieldGroup>
       </div>
     </Modal>
@@ -633,4 +897,63 @@ declare module "@tanstack/react-router" {
   interface FileRoutesByPath {
     "/escopos": { id: "/escopos"; path: "/escopos"; fullPath: "/escopos" };
   }
+}
+
+function RevenueTypeOption({ active, onClick, icon, title, description }: { active: boolean; onClick: () => void; icon: React.ReactNode; title: string; description: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`rounded-lg border p-3 text-left transition ${
+        active
+          ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/10"
+          : "border-[color:var(--border-card)] hover:border-[color:var(--border-glass)] hover:bg-[color:var(--navy-deep)]"
+      }`}
+    >
+      <span className={`flex items-center gap-1.5 text-xs font-bold ${active ? "text-[color:var(--gold-accent)]" : "text-[color:var(--text-main)]"}`}>
+        {icon} {title}
+      </span>
+      <span className="mt-1 block text-[11px] leading-snug text-[color:var(--slate-light)]">{description}</span>
+    </button>
+  );
+}
+
+function UpsellConvertModal({ client, onClose, onConfirm }: { client: Client; onClose: () => void; onConfirm: (mrr: number) => void | Promise<void> }) {
+  const [mrr, setMrr] = useState<number | undefined>(client.closedValue ?? undefined);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Modal
+      title="Converter upsell em contrato recorrente"
+      subtitle={`${client.name} deixa a fila de upsell e passa a compor o MRR.`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn-ghost" onClick={onClose}>Cancelar</button>
+          <button
+            className="btn-gold"
+            onClick={() => {
+              if (!mrr) return setError("Informe o valor mensal do contrato.");
+              void onConfirm(mrr);
+            }}
+          >
+            Converter em MRR
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {client.oneOffService && (
+          <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-3 text-xs text-[color:var(--slate-light)]">
+            Entrada pela isca: <span className="font-semibold text-[color:var(--text-main)]">{client.oneOffService}</span>
+            {client.oneOffValue ? <> · {brl(client.oneOffValue)} pontual</> : null}
+          </div>
+        )}
+        <Field label="Mensalidade do contrato de tráfego" required error={error ?? undefined}>
+          <CurrencyInput value={mrr} onChange={(v) => { setMrr(v); setError(null); }} />
+        </Field>
+        <p className="text-[11px] text-[color:var(--slate-light)]">A receita pontual já registrada permanece no histórico do mês em que foi faturada.</p>
+      </div>
+    </Modal>
+  );
 }

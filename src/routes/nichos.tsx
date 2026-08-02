@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, Check, Search, BookOpen, Pencil, FileCode2, ListChecks, ArrowUp, ArrowDown, Wand2, AlertCircle } from "lucide-react";
 import { db, type Niche, type NicheQuestion } from "@/lib/db";
+import { useDialogs } from "@/components/app-dialogs";
 import { parseNicheMarkdown, serializeNicheMarkdown, slugify, SLUG_REGEX } from "@/lib/niche-markdown";
 
 export const Route = createFileRoute("/nichos")({
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/nichos")({
 });
 
 function NichosPage() {
+  const { confirm, notify } = useDialogs();
   const niches = useLiveQuery(() => db.niches.toArray(), []) ?? [];
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Niche | null>(null);
@@ -79,7 +81,15 @@ function NichosPage() {
                 </button>
                 <button
                   onClick={async () => {
-                    if (confirm("Excluir nicho?")) await db.niches.delete(n.id!);
+                    const ok = await confirm({
+                      title: `Excluir o nicho "${n.name}"?`,
+                      description: "As perguntas cadastradas nesse nicho serão removidas das apresentações. Esta ação não pode ser desfeita.",
+                      confirmLabel: "Excluir nicho",
+                      tone: "danger",
+                    });
+                    if (!ok) return;
+                    await db.niches.delete(n.id!);
+                    notify({ title: "Nicho excluído", description: n.name, tone: "success" });
                   }}
                   className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20"
                   aria-label={`Excluir ${n.name}`}

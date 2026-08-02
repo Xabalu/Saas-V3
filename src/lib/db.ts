@@ -7,8 +7,19 @@ export type StageKey =
   | "proposta_analise"
   | "contrato_analise"
   | "cliente"
+  | "upsell"
   | "proposta_excluida"
   | "proposta_recusada";
+
+/** Natureza da receita do registro. */
+export type RevenueType = "recurring" | "transactional";
+
+/** Ciclo de vida comercial do cliente. */
+export type LifecycleStage =
+  | "lead"
+  | "transactional_customer"
+  | "recurring_customer"
+  | "churned";
 
 export interface HistoryEntry {
   at: number;
@@ -33,6 +44,18 @@ export interface Client {
   estimatedValue?: number;
   proposalValue?: number;
   closedValue?: number;
+  /** Natureza da receita: recorrente (MRR) ou pontual (isca/tripwire). */
+  revenueType?: RevenueType;
+  /** Estágio do ciclo de vida comercial. */
+  lifecycleStage?: LifecycleStage;
+  /** Valor da venda pontual (não entra no MRR). */
+  oneOffValue?: number;
+  /** Nome do serviço pontual vendido (ex.: Ficha do Google). */
+  oneOffService?: string;
+  /** Data (epoch ms) da venda/entrega pontual — usada para receita do mês. */
+  oneOffAt?: number;
+  /** Prazo (epoch ms) da SLA de contato para tentativa de upsell. */
+  upsellDueAt?: number;
   responsible?: string;
   reason?: string;
   order: number;
@@ -106,12 +129,33 @@ export interface PlanoEscopo {
   isDefault: boolean;
 }
 
+export type PlanoVariant = "google" | "meta" | "absoluto";
+
+/** Plano comercial da Tabela Oficial V3 (editável em "Gerenciar Planos"). */
+export interface PlanoComercial {
+  id?: number;
+  code: string;
+  name: string;
+  subtitle: string;
+  variant: PlanoVariant;
+  multi: boolean;
+  tagline: string;
+  price: number;
+  setup: number;
+  assessoria: number;
+  combustivelGoogle: number;
+  combustivelMeta: number;
+  order: number;
+  isDefault?: boolean;
+}
+
 class MethodDB extends Dexie {
   clients!: Table<Client, number>;
   niches!: Table<Niche, number>;
   templates!: Table<Template, number>;
   pipelineColumns!: Table<PipelineColumn, number>;
   planosEscopos!: Table<PlanoEscopo, number>;
+  planosComerciais!: Table<PlanoComercial, number>;
 
   constructor() {
     super("saas-metodo-v3");
@@ -150,6 +194,20 @@ class MethodDB extends Dexie {
             }));
           });
       });
+    this.version(3)
+      .stores({
+        planosComerciais: "++id, code, order, isDefault",
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table("clients")
+          .toCollection()
+          .modify((c: any) => {
+            c.revenueType = c.revenueType ?? "recurring";
+            c.lifecycleStage =
+              c.lifecycleStage ?? (c.stage === "cliente" ? "recurring_customer" : "lead");
+          });
+      });
   }
 }
 
@@ -163,13 +221,36 @@ export const DEFAULT_COLUMNS: Omit<PipelineColumn, "id">[] = [
   { key: "proposta_analise", label: "ANÁLISE PPT", color: "#f59e0b", order: 3 },
   { key: "contrato_analise", label: "ANÁLISE CTT", color: "#f97316", order: 4 },
   { key: "cliente", label: "CLIENTE ATIVO", color: "#10b981", order: 5 },
-  { key: "proposta_excluida", label: "PPT EXCLUÍDA", color: "#64748b", order: 6 },
-  { key: "proposta_recusada", label: "PPT RECUSADA", color: "#ef4444", order: 7 },
+  { key: "upsell", label: "FILA DE UPSELL", color: "#eab308", order: 6 },
+  { key: "proposta_excluida", label: "PPT EXCLUÍDA", color: "#64748b", order: 7 },
+  { key: "proposta_recusada", label: "PPT RECUSADA", color: "#ef4444", order: 8 },
+];
+
+/** Tabela Oficial de Planos V3 — usada como seed e no "Restaurar tabela oficial". */
+export const DEFAULT_PLANOS_V3: Omit<PlanoComercial, "id">[] = [
+  { code: "PLANO 10", name: "V3 Google Dominante", subtitle: "Unidade Individual", variant: "google", multi: false, tagline: "Exclusivo Google Ads", price: 1897, setup: 1500, assessoria: 997, combustivelGoogle: 900, combustivelMeta: 0, order: 0, isDefault: false },
+  { code: "PLANO 11", name: "V3 Google Dominante Multiunidade", subtitle: "Matriz + 1 Unidade", variant: "google", multi: true, tagline: "Exclusivo Google Ads (Multiunidade)", price: 3467, setup: 2500, assessoria: 1867, combustivelGoogle: 1600, combustivelMeta: 0, order: 1, isDefault: false },
+  { code: "PLANO 20", name: "V3 Meta Dominante", subtitle: "Unidade Individual", variant: "meta", multi: false, tagline: "Exclusivo Meta Ads", price: 1897, setup: 1500, assessoria: 997, combustivelGoogle: 0, combustivelMeta: 900, order: 2, isDefault: false },
+  { code: "PLANO 21", name: "V3 Meta Dominante", subtitle: "Multiunidade (Matriz + 1 Unidade)", variant: "meta", multi: true, tagline: "Exclusivo Meta Ads (Multiunidade)", price: 3467, setup: 2500, assessoria: 1867, combustivelGoogle: 0, combustivelMeta: 1600, order: 3, isDefault: false },
+  { code: "PLANO 01", name: "V3 Absoluto Dominante", subtitle: "Unidade Individual", variant: "absoluto", multi: false, tagline: "Google + Meta (Unidade Única)", price: 3467, setup: 2500, assessoria: 1867, combustivelGoogle: 800, combustivelMeta: 800, order: 4, isDefault: true },
+  { code: "PLANO 02", name: "V3 Absoluto Dominante Multiunidade", subtitle: "Matriz + 1 Unidade", variant: "absoluto", multi: true, tagline: "Google + Meta (Multiunidade)", price: 6607, setup: 4500, assessoria: 3467, combustivelGoogle: 1600, combustivelMeta: 1600, order: 5, isDefault: false },
 ];
 
 async function seed() {
   const colCount = await db.pipelineColumns.count();
   if (colCount === 0) await db.pipelineColumns.bulkAdd(DEFAULT_COLUMNS as PipelineColumn[]);
+  else {
+    const hasUpsell = await db.pipelineColumns.where("key").equals("upsell").count();
+    if (!hasUpsell) {
+      const upsell = DEFAULT_COLUMNS.find((c) => c.key === "upsell")!;
+      const maxOrder = (await db.pipelineColumns.orderBy("order").last())?.order ?? 0;
+      await db.pipelineColumns.add({ ...upsell, order: maxOrder + 1 } as PipelineColumn);
+    }
+  }
+
+  const planosV3Count = await db.planosComerciais.count();
+  if (planosV3Count === 0) await db.planosComerciais.bulkAdd(DEFAULT_PLANOS_V3 as PlanoComercial[]);
+
 
   const nicheCount = await db.niches.count();
   if (nicheCount === 0) {
