@@ -225,36 +225,42 @@ function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
 
   return (
     <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[color:var(--border-card)] bg-[color:var(--bg-app)]/70 px-4 py-3 backdrop-blur-xl md:px-6">
-      <button onClick={onToggleSidebar} className="grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)] md:hidden" aria-label="Menu">
+      <button onClick={onToggleSidebar} className="tap grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)] md:hidden" aria-label="Abrir menu">
         <PanelLeftOpen className="size-4" />
       </button>
 
-      <nav className="flex min-w-0 items-center gap-2 text-sm">
-        <Link to="/dashboard" className="text-[color:var(--slate-light)] transition hover:text-[color:var(--text-main)]">Dashboard</Link>
+      <nav className="flex min-w-0 items-center gap-2 text-sm" aria-label="Trilha de navegação">
+        <Link to="/dashboard" className="link-underline text-[color:var(--slate-light)] transition-colors duration-200 hover:text-[color:var(--text-main)]">Dashboard</Link>
         {!isDashboard && title && (
           <>
-            <ChevronRight className="size-3.5 text-[color:var(--slate-light)]" />
-            <span className="truncate font-semibold text-[color:var(--gold-accent)]">{title}</span>
+            <ChevronRight className="size-3.5 text-[color:var(--slate-light)]" aria-hidden="true" />
+            <span aria-current="page" className="truncate font-semibold text-[color:var(--gold-accent)]">{title}</span>
           </>
         )}
       </nav>
 
       <div className="ml-auto flex items-center gap-2">
-        <div className="hidden items-center gap-2 rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] px-3 py-1.5 sm:flex">
-          <User className="size-3.5 text-[color:var(--slate-light)]" />
-          <span className="text-xs text-[color:var(--slate-light)]">Operador:</span>
-          <select value={operator} onChange={(e) => setOperator(e.target.value)} className="bg-transparent text-xs font-semibold text-[color:var(--text-main)] outline-none" aria-label="Operador">
+        <div className="hidden items-center gap-2 rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] px-3 py-1.5 transition-colors duration-200 hover:border-[color:var(--border-glass)] sm:flex">
+          <User className="size-3.5 text-[color:var(--slate-light)]" aria-hidden="true" />
+          <label htmlFor="mv3-operador" className="text-xs text-[color:var(--slate-light)]">Operador:</label>
+          <select id="mv3-operador" value={operator} onChange={(e) => setOperator(e.target.value)} className="cursor-pointer bg-transparent text-xs font-semibold text-[color:var(--text-main)]">
             {operators.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
         </div>
         <div className="hidden items-center gap-1.5 rounded-md border border-[color:var(--border-glass)] bg-gradient-to-br from-[color:var(--gold-accent)]/10 to-transparent px-3 py-1.5 md:flex">
-          <Sparkles className="size-3.5 text-[color:var(--gold-accent)]" />
+          <Sparkles className="size-3.5 text-[color:var(--gold-accent)]" aria-hidden="true" />
           <span className="text-xs font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Mesa V3</span>
         </div>
-        <button onClick={toggle} className="grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]" aria-label="Alternar tema" title="Alternar tema">
-          {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+        <button
+          onClick={toggle}
+          className="tap tip grid size-9 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--gold-accent)]"
+          aria-label={theme === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
+          data-tip={theme === "dark" ? "Tema claro" : "Tema escuro"}
+        >
+          <span className="icon-spin-hover inline-block">{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</span>
         </button>
       </div>
+
     </header>
   );
 }
