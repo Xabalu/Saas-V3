@@ -1,45 +1,33 @@
-import { createClient } from "@libsql/client";
-import fs from "node:fs";
-import path from "node:path";
+import { createClient, type Client as LibsqlClient } from "@libsql/client";
 
-function loadEnvFallback() {
-  if (process.env.TURSO_DATABASE_URL && process.env.TURSO_AUTH_TOKEN) {
-    return;
-  }
-  try {
-    const envPath = path.join(process.cwd(), ".env");
-    if (fs.existsSync(envPath)) {
-      const content = fs.readFileSync(envPath, "utf-8");
-      for (const line of content.split("\n")) {
-        const trimmed = line.trim();
-        if (trimmed && !trimmed.startsWith("#") && trimmed.includes("=")) {
-          const [k, ...v] = trimmed.split("=");
-          const key = k.trim();
-          const val = v.join("=").trim().replace(/^["']|["']$/g, "");
-          if (!process.env[key]) {
-            process.env[key] = val;
-          }
-        }
-      }
-    }
-  } catch (err) {
-    console.warn("Erro ao ler fallback do .env em turso.ts:", err);
-  }
-}
+let cached: LibsqlClient | null = null;
 
-function getTursoClient() {
-  loadEnvFallback();
-  const url = process.env.TURSO_DATABASE_URL;
-  const authToken = process.env.TURSO_AUTH_TOKEN;
+/** Cria (uma única vez) o cliente Turso — chamado apenas dentro de handlers. */
+export function getTurso(): LibsqlClient {
+  if (cached) return cached;
+
+  const url = process.env["TURSO_DATABASE_URL"];
+  const authToken = process.env["TURSO_AUTH_TOKEN"];
 
   if (!url || !authToken) {
     throw new Error(
-      "TURSO_DATABASE_URL e TURSO_AUTH_TOKEN precisam estar definidos no .env ou no ambiente do servidor."
+      "Banco de dados não configurado: defina TURSO_DATABASE_URL e TURSO_AUTH_TOKEN nos secrets do projeto."
     );
   }
 
-  return createClient({ url, authToken });
+  cached = createClient({ url, authToken });
+  return cached;
 }
 
-/** Instância singleton do cliente Turso — usar apenas no servidor. */
-export const turso = getTursoClient();
+/**
+ * Proxy preguiçoso: mantém a API `turso.execute(...)` mas só instancia o
+ * cliente na primeira chamada — evita que a importação do módulo derrube o
+ * servidor inteiro quando as credenciais ainda não existem.
+ */
+export const turso = new Proxy({} as LibsqlClient, {
+  get(_target, prop) {
+    const client = getTurso() as unknown as Record<string | symbol, unknown>;
+    const value = client[prop];
+    return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(client) : value;
+  },
+});

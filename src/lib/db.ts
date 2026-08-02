@@ -27,7 +27,7 @@ export interface HistoryEntry {
   action: string;
   from?: StageKey;
   to?: StageKey;
-  delta?: Record<string, unknown>;
+  delta?: Record<string, string | number | boolean | null>;
 }
 
 export interface Client {

@@ -17,7 +17,7 @@ import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight } from "lucide-react";
 
-import { DEFAULT_COLUMNS, type Client, type StageKey, type RevenueType } from "@/lib/db";
+import { DEFAULT_COLUMNS, type Client, type StageKey, type RevenueType, type PipelineColumn } from "@/lib/db";
 import {
   useClients,
   useNiches,
@@ -26,6 +26,7 @@ import {
   useCreateClient,
   useUpdateClient,
   useDeleteClient,
+  useUpsertPipelineColumns,
 } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
 import { useOperatorStore } from "@/lib/stores/operator-store";
@@ -109,7 +110,7 @@ function ProgressoPage() {
     });
   };
 
-  const performMove = async (client: Client, toStage: StageKey, delta?: Record<string, unknown>) => {
+  const performMove = async (client: Client, toStage: StageKey, delta?: Record<string, string | number | boolean | null>) => {
     const patch: Partial<Client> = { stage: toStage, updatedAt: Date.now(), ...(delta ?? {}) };
     const newEntry = { at: Date.now(), operator, action: "move", from: client.stage, to: toStage, delta };
     await updateClientMut.mutateAsync({ id: String(client.id!), patch, newHistory: [newEntry] });
@@ -223,7 +224,7 @@ function ProgressoPage() {
                     });
                     return;
                   }
-                  navigate({ to: "/templates/$id/apresentar", params: { id: String(tpl.id) }, search: { clientId: c.id!, nicheId: nicheId ?? 0 } });
+                  navigate({ to: "/apresentacao/$id", params: { id: String(tpl.id) }, search: { clientId: c.id!, nicheId: nicheId ?? 0 } });
                 }}
                 onScope={(c) => navigate({ to: "/escopos", search: { clientId: c.id! } })}
                 showPresent={col.key === "diagnostico" || col.key === "proposta"}
@@ -259,7 +260,7 @@ function ProgressoPage() {
               revenueType: "recurring",
               lifecycleStage: "recurring_customer",
               closedValue: mrr,
-              upsellDueAt: undefined,
+              upsellDueAt: null,
             });
             setUpsellTarget(null);
             notify({ title: "Upsell convertido em MRR", description: `${upsellTarget.name} · ${brl(mrr)}/mês`, tone: "success" });
@@ -597,7 +598,7 @@ function Modal({ title, subtitle, onClose, children, footer, wide }: { title: st
   );
 }
 
-function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { client: Client; toStage: StageKey; niches: any[]; onCancel: () => void; onSubmit: (delta: Record<string, unknown>) => void }) {
+function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { client: Client; toStage: StageKey; niches: any[]; onCancel: () => void; onSubmit: (delta: Record<string, string | number | boolean | null>) => void }) {
   const reqs = REQUIREMENTS[toStage] ?? [];
   const [values, setValues] = useState<Record<string, any>>({});
   return (
@@ -636,6 +637,7 @@ function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { clie
 
 function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: () => void }) {
   const { data: niches = [] } = useNiches();
+  const createClientMut = useCreateClient();
   const operator = useOperatorStore((s) => s.operator);
   const [f, setF] = useState<Partial<Client>>({ responsible: operator });
   const [revenueType, setRevenueType] = useState<RevenueType>("recurring");

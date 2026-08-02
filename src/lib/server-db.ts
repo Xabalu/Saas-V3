@@ -1,5 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { InValue } from "@libsql/client";
 import { turso } from "./turso";
+import {
+  generateId,
+  rowToClient,
+  rowToNiche,
+  rowToPipelineColumn,
+  rowToTemplate,
+  rowToSlide,
+  rowToPlanoComercial,
+} from "./server-db.helpers.server";
 import {
   DEFAULT_COLUMNS,
   DEFAULT_PLANOS_V3,
@@ -16,115 +26,6 @@ import {
   type LifecycleStage,
   type PlanoVariant,
 } from "./db";
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-function generateId(): string {
-  return crypto.randomUUID();
-}
-
-function rowToClient(r: Record<string, unknown>): Client {
-  return {
-    id: Number(r.id) || undefined,
-    name: String(r.name ?? ""),
-    company: r.company ? String(r.company) : undefined,
-    whatsapp: r.whatsapp ? String(r.whatsapp) : undefined,
-    email: r.email ? String(r.email) : undefined,
-    cpfCnpj: r.cpf_cnpj ? String(r.cpf_cnpj) : undefined,
-    city: r.city ? String(r.city) : undefined,
-    uf: r.uf ? String(r.uf) : undefined,
-    stage: (r.stage as StageKey) || "lead",
-    nicheId: r.niche_id ? Number(r.niche_id) : undefined,
-    estimatedValue: r.estimated_value ? Number(r.estimated_value) : undefined,
-    proposalValue: r.proposal_value ? Number(r.proposal_value) : undefined,
-    closedValue: r.closed_value ? Number(r.closed_value) : undefined,
-    revenueType: (r.revenue_type as RevenueType) || "recurring",
-    lifecycleStage: (r.lifecycle_stage as LifecycleStage) || "lead",
-    oneOffValue: r.one_off_value ? Number(r.one_off_value) : undefined,
-    oneOffService: r.one_off_service ? String(r.one_off_service) : undefined,
-    oneOffAt: r.one_off_at ? new Date(String(r.one_off_at)).getTime() : undefined,
-    upsellDueAt: r.upsell_due_at ? new Date(String(r.upsell_due_at)).getTime() : undefined,
-    responsible: r.responsible ? String(r.responsible) : undefined,
-    reason: r.reason ? String(r.reason) : undefined,
-    order: Number(r.order ?? 0),
-    history: r.history ? JSON.parse(String(r.history)) : [],
-    createdAt: new Date(String(r.created_at)).getTime(),
-    updatedAt: new Date(String(r.updated_at)).getTime(),
-  };
-}
-
-function rowToNiche(r: Record<string, unknown>): Niche {
-  return {
-    id: Number(r.id) || undefined,
-    name: String(r.name ?? ""),
-    slug: String(r.slug ?? ""),
-    description: r.description ? String(r.description) : undefined,
-    rawMarkdown: r.raw_markdown ? String(r.raw_markdown) : undefined,
-    systemInstructions: r.system_instructions ? String(r.system_instructions) : undefined,
-    questions: r.questions ? JSON.parse(String(r.questions)) : [],
-    createdAt: new Date(String(r.created_at)).getTime(),
-    updatedAt: r.updated_at ? new Date(String(r.updated_at)).getTime() : undefined,
-  };
-}
-
-function rowToPipelineColumn(r: Record<string, unknown>): PipelineColumn {
-  return {
-    id: Number(r.id) || undefined,
-    key: r.key as StageKey,
-    label: String(r.label ?? ""),
-    color: String(r.color ?? "#c5a880"),
-    order: Number(r.order ?? 0),
-  };
-}
-
-function rowToTemplate(r: Record<string, unknown>): Template {
-  return {
-    id: Number(r.id) || undefined,
-    type: r.type as "RN1" | "RN2",
-    name: String(r.name ?? ""),
-    sourceFileName: r.source_file_name ? String(r.source_file_name) : undefined,
-    isDefault: r.is_default === 1 || r.is_default === true,
-    slides: [],
-    questionInsertAfterSlide: Number(r.question_insert_after_slide ?? 0),
-    createdAt: new Date(String(r.created_at)).getTime(),
-  };
-}
-
-function rowToSlide(r: Record<string, unknown>): Slide {
-  return {
-    id: String(r.id ?? ""),
-    title: String(r.title ?? ""),
-    body: String(r.body ?? ""),
-    index: r.index != null ? Number(r.index) : undefined,
-    imageDataUrl: r.image_data_url ? String(r.image_data_url) : undefined,
-    width: r.width ? Number(r.width) : undefined,
-    height: r.height ? Number(r.height) : undefined,
-  };
-}
-
-function rowToPlanoComercial(r: Record<string, unknown>): PlanoComercial {
-  return {
-    id: Number(r.id) || undefined,
-    code: String(r.code ?? ""),
-    name: String(r.name ?? ""),
-    subtitle: String(r.subtitle ?? ""),
-    variant: (r.variant as PlanoVariant) || "google",
-    multi: r.multi === 1 || r.multi === true,
-    tagline: String(r.tagline ?? ""),
-    price: Number(r.price ?? 0),
-    setup: Number(r.setup ?? 0),
-    assessoria: Number(r.assessoria ?? 0),
-    combustivelGoogle: Number(r.combustivel_google ?? 0),
-    combustivelMeta: Number(r.combustivel_meta ?? 0),
-    order: Number(r.order ?? 0),
-    isDefault: r.is_default === 1 || r.is_default === true,
-    customHtml: r.custom_html ? String(r.custom_html) : undefined,
-    htmlFileName: r.html_file_name ? String(r.html_file_name) : undefined,
-    useCustomHtml: r.use_custom_html === 1 || r.use_custom_html === true,
-    doc: r.doc ? JSON.parse(String(r.doc)) : undefined,
-  };
-}
 
 // ---------------------------------------------------------------------------
 // CLIENTS
@@ -215,7 +116,7 @@ export const updateClient = createServerFn({ method: "POST" })
     args.push(id);
 
     if (sets.length > 1) {
-      await turso.execute({ sql: `UPDATE clients SET ${sets.join(", ")} WHERE id = ?`, args });
+      await turso.execute({ sql: `UPDATE clients SET ${sets.join(", ")} WHERE id = ?`, args: args as InValue[] });
     }
 
     if (newHistory?.length) {
@@ -268,7 +169,7 @@ export const updateNiche = createServerFn({ method: "POST" })
     if (patch.questions !== undefined) { sets.push("questions = ?"); args.push(JSON.stringify(patch.questions)); }
     sets.push("updated_at = ?"); args.push(new Date().toISOString());
     args.push(id);
-    await turso.execute({ sql: `UPDATE niches SET ${sets.join(", ")} WHERE id = ?`, args });
+    await turso.execute({ sql: `UPDATE niches SET ${sets.join(", ")} WHERE id = ?`, args: args as InValue[] });
   });
 
 export const deleteNiche = createServerFn({ method: "POST" })
@@ -363,7 +264,7 @@ export const updateTemplate = createServerFn({ method: "POST" })
     if (patch.questionInsertAfterSlide !== undefined) { sets.push("question_insert_after_slide = ?"); args.push(patch.questionInsertAfterSlide); }
     sets.push("updated_at = ?"); args.push(new Date().toISOString());
     args.push(id);
-    await turso.execute({ sql: `UPDATE templates SET ${sets.join(", ")} WHERE id = ?`, args });
+    await turso.execute({ sql: `UPDATE templates SET ${sets.join(", ")} WHERE id = ?`, args: args as InValue[] });
 
     if (patch.slides !== undefined) {
       await turso.execute({ sql: "DELETE FROM template_slides WHERE template_id = ?", args: [id] });
@@ -438,7 +339,7 @@ export const updatePlanoComercial = createServerFn({ method: "POST" })
     if (patch.doc !== undefined) { sets.push("doc = ?"); args.push(patch.doc ? JSON.stringify(patch.doc) : null); }
     sets.push("updated_at = ?"); args.push(new Date().toISOString());
     args.push(id);
-    await turso.execute({ sql: `UPDATE planos_comerciais SET ${sets.join(", ")} WHERE id = ?`, args });
+    await turso.execute({ sql: `UPDATE planos_comerciais SET ${sets.join(", ")} WHERE id = ?`, args: args as InValue[] });
   });
 
 export const deletePlanoComercial = createServerFn({ method: "POST" })
