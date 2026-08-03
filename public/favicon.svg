@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Método V3">
   <style>
-    :root { color-scheme: light dark; }
     .bg { fill: #16181d; }
-    .mark { fill: #e0a33e; }
+    .mark { stroke: #e0a33e; }
     @media (prefers-color-scheme: light) {
-      .bg { fill: #16181d; }
-      .mark { fill: #f0b64a; }
+      .mark { stroke: #c8871f; }
     }
   </style>
   <rect class="bg" width="512" height="512" rx="112" />
-  <path class="mark" d="M96 128h74l62 176 62-176h74L280 400h-96L96 128z" />
-  <path class="mark" d="M352 128h112v46h-58v40h34a56 56 0 0 1 0 112h-52v-46h48a14 14 0 0 0 0-28h-64a20 20 0 0 1-20-20V128z" opacity=".95" />
+  <g class="mark" fill="none" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M120 152 L196 356 L272 152" />
+    <path d="M320 176 c34-28 112-16 112 38 c0 36-32 48-58 48 c32 0 62 18 62 52 c0 54-74 70-118 42" />
+  </g>
 </svg>
