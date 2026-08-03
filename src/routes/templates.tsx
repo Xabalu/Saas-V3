@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, Check, MonitorPlay, Play, Pencil, Search, Eye, FileUp, AlertCircle, Star } from "lucide-react";
 import { type Template, type Niche } from "@/lib/db";
-import { useTemplates, useNiches, useCreateTemplate, useUpdateTemplate, useDeleteTemplate } from "@/hooks/use-turso";
+import { useTemplates, useTemplate, useNiches, useCreateTemplate, useUpdateTemplate, useDeleteTemplate } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
 
 export const Route = createFileRoute("/templates")({
