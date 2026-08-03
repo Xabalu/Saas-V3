@@ -51,7 +51,7 @@ function SettingsPage() {
         />
 
         <Toggle
-          label="Religar automaticamente após desativar"
+          label="Religar automaticamente após desativar."
           desc="Se você desligar o Modo Cliente, ele volta sozinho depois do tempo definido."
           checked={s.clientModeAutoReenable}
           onChange={(v) => s.set("clientModeAutoReenable", v)}
