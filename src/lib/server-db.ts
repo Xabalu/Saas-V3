@@ -9,6 +9,8 @@ import {
   rowToTemplate,
   rowToSlide,
   rowToPlanoComercial,
+  slideInsertBatches,
+
 } from "./server-db.helpers.server";
 import {
   DEFAULT_COLUMNS,
@@ -212,8 +214,11 @@ export const upsertPipelineColumns = createServerFn({ method: "POST" })
 export const getTemplates = createServerFn({ method: "GET" }).handler(async () => {
   const rs = await turso.execute("SELECT * FROM templates ORDER BY created_at DESC");
   if (!rs.rows.length) return [] as Template[];
-  // Uma única consulta para todos os slides — evita N+1 e a lista demorar a atualizar.
-  const slidesRs = await turso.execute('SELECT * FROM template_slides ORDER BY "index" ASC');
+  // Lista leve: nunca traz `image_data_url` (base64 pesado) — só metadados dos
+  // slides. O deck completo é carregado sob demanda por `getTemplate`.
+  const slidesRs = await turso.execute(
+    'SELECT id, template_id, "index", title, body, width, height FROM template_slides ORDER BY "index" ASC'
+  );
   const byTemplate = new Map<string, ReturnType<typeof rowToSlide>[]>();
   for (const s of slidesRs.rows) {
     const row = s as unknown as Record<string, unknown>;
@@ -229,6 +234,7 @@ export const getTemplates = createServerFn({ method: "GET" }).handler(async () =
     return tpl;
   });
 });
+
 
 export const getTemplate = createServerFn({ method: "GET" })
   .validator((id: string) => id)
@@ -250,12 +256,10 @@ export const createTemplate = createServerFn({ method: "POST" })
       sql: `INSERT INTO templates (id, owner_id, type, name, source_file_name, is_default, question_insert_after_slide, created_at, updated_at) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?)`,
       args: [id, data.type, data.name, data.sourceFileName ?? null, data.isDefault ? 1 : 0, data.questionInsertAfterSlide, now, now],
     });
-    for (const slide of data.slides) {
-      await turso.execute({
-        sql: `INSERT INTO template_slides (id, owner_id, template_id, "index", title, body, image_path, image_data_url, width, height) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?)`,
-        args: [slide.id || generateId(), id, slide.index ?? 0, slide.title, slide.body, null, slide.imageDataUrl ?? null, slide.width ?? null, slide.height ?? null],
-      });
+    for (const batch of slideInsertBatches(id, data.slides)) {
+      await turso.batch(batch as never, "write");
     }
+
     return id;
   });
 
@@ -275,12 +279,10 @@ export const updateTemplate = createServerFn({ method: "POST" })
 
     if (patch.slides !== undefined) {
       await turso.execute({ sql: "DELETE FROM template_slides WHERE template_id = ?", args: [id] });
-      for (const slide of patch.slides) {
-        await turso.execute({
-          sql: `INSERT INTO template_slides (id, owner_id, template_id, "index", title, body, image_path, image_data_url, width, height) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [slide.id || generateId(), id, slide.index ?? 0, slide.title, slide.body, null, slide.imageDataUrl ?? null, slide.width ?? null, slide.height ?? null],
-        });
+      for (const batch of slideInsertBatches(id, patch.slides)) {
+        await turso.batch(batch as never, "write");
       }
+
     }
   });
 

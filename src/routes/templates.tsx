@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, Check, MonitorPlay, Play, Pencil, Search, Eye, FileUp, AlertCircle, Star } from "lucide-react";
 import { type Template, type Niche } from "@/lib/db";
-import { useTemplates, useNiches, useCreateTemplate, useUpdateTemplate, useDeleteTemplate } from "@/hooks/use-turso";
+import { useTemplates, useTemplate, useNiches, useCreateTemplate, useUpdateTemplate, useDeleteTemplate } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
 
 export const Route = createFileRoute("/templates")({
@@ -152,10 +152,20 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
   const [t, setT] = useState<Template>(template);
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [slidesDirty, setSlidesDirty] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const updateTemplateMut = useUpdateTemplate();
   const { data: templates = [] } = useTemplates();
+  // A lista vem sem as imagens (payload leve); o deck completo é buscado aqui.
+  const { data: full, isFetching: loadingSlides } = useTemplate(template.id ? String(template.id) : undefined);
+  const hydratedRef = useRef(false);
+
+  useEffect(() => {
+    if (!full || hydratedRef.current || slidesDirty) return;
+    hydratedRef.current = true;
+    setT((p) => ({ ...p, slides: full.slides }));
+  }, [full, slidesDirty]);
 
   const save = async () => {
     if (t.isDefault) {
@@ -164,11 +174,19 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
         await updateTemplateMut.mutateAsync({ id: String(st.id!), patch: { isDefault: false } });
       }
     }
-    await updateTemplateMut.mutateAsync({ id: String(template.id!), patch: t });
+    // Só reescreve os slides no banco quando realmente mudaram — evita
+    // reenviar megabytes de base64 a cada salvamento.
+    const { slides, ...meta } = t;
+    const patch: Partial<Template> = slidesDirty ? { ...meta, slides } : meta;
+    await updateTemplateMut.mutateAsync({ id: String(template.id!), patch });
     onClose();
   };
 
-  const addSlide = () => setT((p) => ({ ...p, slides: [...p.slides, { id: crypto.randomUUID(), title: "Novo slide", body: "", index: p.slides.length + 1 }] }));
+  const addSlide = () => {
+    setSlidesDirty(true);
+    setT((p) => ({ ...p, slides: [...p.slides, { id: crypto.randomUUID(), title: "Novo slide", body: "", index: p.slides.length + 1 }] }));
+  };
+
 
   const onFile = async (file?: File | null) => {
     if (!file) return;
@@ -178,7 +196,9 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
       const { parsePresentationFile } = await import("@/lib/parsers/pptx");
       const slides = await parsePresentationFile(file, (done, total) => setBusy({ done, total }));
       if (!slides.length) throw new Error("Nenhum slide encontrado no arquivo.");
+      setSlidesDirty(true);
       const baseName = file.name.replace(/\.[^.]+$/, "").trim();
+
       setT((p) => ({
         ...p,
         slides,
@@ -289,7 +309,9 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
           </div>
 
           <div className="mt-5 mb-2 flex items-center justify-between">
-            <h4 className="font-display text-sm font-semibold uppercase tracking-widest text-[color:var(--slate-light)]">Slides ({t.slides.length})</h4>
+            <h4 className="font-display text-sm font-semibold uppercase tracking-widest text-[color:var(--slate-light)]">
+              Slides ({t.slides.length}){loadingSlides && !hydratedRef.current ? " · carregando…" : ""}
+            </h4>
             <button className="btn-ghost inline-flex items-center gap-1.5 text-xs" onClick={addSlide}><Plus className="size-3.5" /> Slide</button>
           </div>
           <div className="space-y-2">
@@ -297,19 +319,22 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
               <div key={s.id} className="rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-3">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--gold-accent)]">Slide {i + 1}{i + 1 === t.questionInsertAfterSlide ? " · perguntas do nicho entram aqui" : ""}</span>
-                  <button className="text-[color:var(--slate-light)] hover:text-[color:var(--danger)]" onClick={() => setT({ ...t, slides: t.slides.filter((x) => x.id !== s.id) })} aria-label={`Excluir slide ${i + 1}`}><Trash2 className="size-4" /></button>
+                  <button className="text-[color:var(--slate-light)] hover:text-[color:var(--danger)]" onClick={() => { setSlidesDirty(true); setT({ ...t, slides: t.slides.filter((x) => x.id !== s.id) }); }} aria-label={`Excluir slide ${i + 1}`}><Trash2 className="size-4" /></button>
                 </div>
                 {s.imageDataUrl ? (
                   <img src={s.imageDataUrl} alt={`Pré-visualização do slide ${i + 1}`} loading="lazy" className="w-full rounded border border-[color:var(--border-card)]" />
+                ) : loadingSlides && !hydratedRef.current ? (
+                  <div className="h-24 animate-pulse rounded border border-[color:var(--border-card)] bg-[color:var(--surface-raised)]" />
                 ) : (
                   <>
-                    <input className="input-field mb-2" placeholder="Título" value={s.title} onChange={(e) => { const sl = [...t.slides]; sl[i] = { ...s, title: e.target.value }; setT({ ...t, slides: sl }); }} />
-                    <textarea rows={3} className="input-field" placeholder="Conteúdo" value={s.body} onChange={(e) => { const sl = [...t.slides]; sl[i] = { ...s, body: e.target.value }; setT({ ...t, slides: sl }); }} />
+                    <input className="input-field mb-2" placeholder="Título" value={s.title} onChange={(e) => { setSlidesDirty(true); const sl = [...t.slides]; sl[i] = { ...s, title: e.target.value }; setT({ ...t, slides: sl }); }} />
+                    <textarea rows={3} className="input-field" placeholder="Conteúdo" value={s.body} onChange={(e) => { setSlidesDirty(true); const sl = [...t.slides]; sl[i] = { ...s, body: e.target.value }; setT({ ...t, slides: sl }); }} />
                   </>
                 )}
               </div>
             ))}
-            {t.slides.length === 0 && <p className="rounded-md border border-dashed border-[color:var(--border-card)] p-6 text-center text-sm text-[color:var(--slate-light)]">Nenhum slide — importe um PDF/PPTX ou crie manualmente.</p>}
+            {t.slides.length === 0 && !loadingSlides && <p className="rounded-md border border-dashed border-[color:var(--border-card)] p-6 text-center text-sm text-[color:var(--slate-light)]">Nenhum slide — importe um PDF/PPTX ou crie manualmente.</p>}
+
           </div>
         </div>
       </div>

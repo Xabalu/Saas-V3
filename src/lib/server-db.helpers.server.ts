@@ -120,3 +120,32 @@ export function rowToPlanoComercial(r: Record<string, unknown>): PlanoComercial 
   };
 }
 
+
+// ---------------------------------------------------------------------------
+// Slides — inserção em lote (evita N requisições HTTP ao Turso)
+// ---------------------------------------------------------------------------
+const SLIDE_INSERT_SQL = `INSERT INTO template_slides (id, owner_id, template_id, "index", title, body, image_path, image_data_url, width, height) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+export function slideInsertBatches(
+  templateId: string,
+  slides: Slide[],
+  chunkSize = 5
+): { sql: string; args: unknown[] }[][] {
+  const stmts = slides.map((slide, i) => ({
+    sql: SLIDE_INSERT_SQL,
+    args: [
+      slide.id || generateId(),
+      templateId,
+      slide.index ?? i + 1,
+      slide.title,
+      slide.body,
+      null,
+      slide.imageDataUrl ?? null,
+      slide.width ?? null,
+      slide.height ?? null,
+    ] as unknown[],
+  }));
+  const out: { sql: string; args: unknown[] }[][] = [];
+  for (let i = 0; i < stmts.length; i += chunkSize) out.push(stmts.slice(i, i + chunkSize));
+  return out;
+}
