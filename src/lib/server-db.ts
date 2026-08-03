@@ -212,8 +212,11 @@ export const upsertPipelineColumns = createServerFn({ method: "POST" })
 export const getTemplates = createServerFn({ method: "GET" }).handler(async () => {
   const rs = await turso.execute("SELECT * FROM templates ORDER BY created_at DESC");
   if (!rs.rows.length) return [] as Template[];
-  // Uma única consulta para todos os slides — evita N+1 e a lista demorar a atualizar.
-  const slidesRs = await turso.execute('SELECT * FROM template_slides ORDER BY "index" ASC');
+  // Lista leve: nunca traz `image_data_url` (base64 pesado) — só metadados dos
+  // slides. O deck completo é carregado sob demanda por `getTemplate`.
+  const slidesRs = await turso.execute(
+    'SELECT id, template_id, "index", title, body, width, height FROM template_slides ORDER BY "index" ASC'
+  );
   const byTemplate = new Map<string, ReturnType<typeof rowToSlide>[]>();
   for (const s of slidesRs.rows) {
     const row = s as unknown as Record<string, unknown>;
@@ -229,6 +232,7 @@ export const getTemplates = createServerFn({ method: "GET" }).handler(async () =
     return tpl;
   });
 });
+
 
 export const getTemplate = createServerFn({ method: "GET" })
   .validator((id: string) => id)
