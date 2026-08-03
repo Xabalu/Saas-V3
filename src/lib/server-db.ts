@@ -279,12 +279,10 @@ export const updateTemplate = createServerFn({ method: "POST" })
 
     if (patch.slides !== undefined) {
       await turso.execute({ sql: "DELETE FROM template_slides WHERE template_id = ?", args: [id] });
-      for (const slide of patch.slides) {
-        await turso.execute({
-          sql: `INSERT INTO template_slides (id, owner_id, template_id, "index", title, body, image_path, image_data_url, width, height) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [slide.id || generateId(), id, slide.index ?? 0, slide.title, slide.body, null, slide.imageDataUrl ?? null, slide.width ?? null, slide.height ?? null],
-        });
+      for (const batch of slideInsertBatches(id, patch.slides)) {
+        await turso.batch(batch as never, "write");
       }
+
     }
   });
 
