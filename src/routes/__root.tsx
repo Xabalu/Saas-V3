@@ -364,6 +364,10 @@ function RootComponent() {
     } catch {}
     if (done) return;
     if (settings.clientModeOnStartup) usePrivacyStore.getState().setPrivacy(true);
+    // Só pergunta pelo Modo Palco quando a sessão começa na home/dashboard —
+    // em deep links (ex.: /templates) o modal bloqueava toda a interação.
+    const isEntryRoute = pathname === "/" || pathname === "/dashboard";
+    if (!isEntryRoute) return;
     if (settings.startupStage === "always") router.navigate({ to: "/apresentar" });
     else if (settings.startupStage === "ask") setAskStage(true);
   }, [settings.loaded]);
@@ -474,8 +478,21 @@ function StartupStagePrompt({ onDecide }: { onDecide: (go: boolean, remember: bo
   }, [onDecide]);
 
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center bg-[color:var(--modal-backdrop)] p-4 animate-fade-in-soft" role="dialog" aria-modal="true" aria-labelledby="mv3-startup-title">
-      <div className="glass-card w-full max-w-[440px] p-6">
+    <div
+      className="fixed inset-0 z-[70] grid place-items-center bg-[color:var(--modal-backdrop)] p-4 animate-fade-in-soft"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="mv3-startup-title"
+      onClick={() => onDecide(false, false)}
+    >
+      <div className="glass-card relative w-full max-w-[440px] p-6" onClick={(e) => e.stopPropagation()}>
+        <button
+          onClick={() => onDecide(false, false)}
+          aria-label="Fechar"
+          className="absolute right-3 top-3 grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--text-main)]"
+        >
+          ✕
+        </button>
         <span className="grid size-11 place-items-center rounded-xl border border-[color:var(--border-glass)] bg-[color:var(--gold-accent)]/12 text-[color:var(--gold-accent)]">
           <Presentation className="size-5" />
         </span>

@@ -33,8 +33,8 @@ function StagePage() {
 
   const [meeting, setMeeting] = useState<MeetingKey>("RN1");
   const [q, setQ] = useState("");
-  const [clientId, setClientId] = useState<number | null>(null);
-  const [templateId, setTemplateId] = useState<number | null>(null);
+  const [clientId, setClientId] = useState<string | null>(null);
+  const [templateId, setTemplateId] = useState<string | null>(null);
 
   const stageClients = useMemo(
     () => clients.filter((c) => c.stage === MEETINGS[meeting].stage),

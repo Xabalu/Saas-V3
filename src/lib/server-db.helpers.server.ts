@@ -20,7 +20,7 @@ export function generateId(): string {
 
 export function rowToClient(r: Record<string, unknown>): Client {
   return {
-    id: Number(r.id) || undefined,
+    id: r.id != null ? String(r.id) : undefined,
     name: String(r.name ?? ""),
     company: r.company ? String(r.company) : undefined,
     whatsapp: r.whatsapp ? String(r.whatsapp) : undefined,
@@ -29,7 +29,7 @@ export function rowToClient(r: Record<string, unknown>): Client {
     city: r.city ? String(r.city) : undefined,
     uf: r.uf ? String(r.uf) : undefined,
     stage: (r.stage as StageKey) || "lead",
-    nicheId: r.niche_id ? Number(r.niche_id) : undefined,
+    nicheId: r.niche_id ? String(r.niche_id) : undefined,
     estimatedValue: r.estimated_value ? Number(r.estimated_value) : undefined,
     proposalValue: r.proposal_value ? Number(r.proposal_value) : undefined,
     closedValue: r.closed_value ? Number(r.closed_value) : undefined,
@@ -50,7 +50,7 @@ export function rowToClient(r: Record<string, unknown>): Client {
 
 export function rowToNiche(r: Record<string, unknown>): Niche {
   return {
-    id: Number(r.id) || undefined,
+    id: r.id != null ? String(r.id) : undefined,
     name: String(r.name ?? ""),
     slug: String(r.slug ?? ""),
     description: r.description ? String(r.description) : undefined,
@@ -64,7 +64,7 @@ export function rowToNiche(r: Record<string, unknown>): Niche {
 
 export function rowToPipelineColumn(r: Record<string, unknown>): PipelineColumn {
   return {
-    id: Number(r.id) || undefined,
+    id: r.id != null ? String(r.id) : undefined,
     key: r.key as StageKey,
     label: String(r.label ?? ""),
     color: String(r.color ?? "#c5a880"),
@@ -74,7 +74,7 @@ export function rowToPipelineColumn(r: Record<string, unknown>): PipelineColumn 
 
 export function rowToTemplate(r: Record<string, unknown>): Template {
   return {
-    id: Number(r.id) || undefined,
+    id: r.id != null ? String(r.id) : undefined,
     type: r.type as "RN1" | "RN2",
     name: String(r.name ?? ""),
     sourceFileName: r.source_file_name ? String(r.source_file_name) : undefined,
@@ -99,7 +99,7 @@ export function rowToSlide(r: Record<string, unknown>): Slide {
 
 export function rowToPlanoComercial(r: Record<string, unknown>): PlanoComercial {
   return {
-    id: Number(r.id) || undefined,
+    id: r.id != null ? String(r.id) : undefined,
     code: String(r.code ?? ""),
     name: String(r.name ?? ""),
     subtitle: String(r.subtitle ?? ""),

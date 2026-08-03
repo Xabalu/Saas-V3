@@ -81,7 +81,7 @@ function DashboardPage() {
   const conversao = clients.length ? (ativos.length / clients.length) * 100 : 0;
 
   const recent = [...clients].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
-  const nicheName = (id?: number) => niches.find((n) => n.id === id)?.name;
+  const nicheName = (id?: string) => niches.find((n) => n.id === id)?.name;
 
 
   return (
