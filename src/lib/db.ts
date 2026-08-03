@@ -31,7 +31,7 @@ export interface HistoryEntry {
 }
 
 export interface Client {
-  id?: number;
+  id?: string;
   name: string;
   company?: string;
   whatsapp?: string;
@@ -40,7 +40,7 @@ export interface Client {
   city?: string;
   uf?: string;
   stage: StageKey;
-  nicheId?: number;
+  nicheId?: string;
   estimatedValue?: number;
   proposalValue?: number;
   closedValue?: number;
@@ -75,7 +75,7 @@ export interface NicheQuestion {
 }
 
 export interface Niche {
-  id?: number;
+  id?: string;
   name: string;
   slug: string;
   description?: string;
@@ -100,7 +100,7 @@ export interface Slide {
 }
 
 export interface Template {
-  id?: number;
+  id?: string;
   type: "RN1" | "RN2";
   name: string;
   /** Nome original do arquivo importado (PDF/PPTX). */
@@ -114,7 +114,7 @@ export interface Template {
 
 
 export interface PipelineColumn {
-  id?: number;
+  id?: string;
   key: StageKey;
   label: string;
   color: string;
@@ -122,7 +122,7 @@ export interface PipelineColumn {
 }
 
 export interface PlanoEscopo {
-  id?: number;
+  id?: string;
   name: string;
   description: string;
   price: number;
@@ -133,7 +133,7 @@ export type PlanoVariant = "google" | "meta" | "absoluto";
 
 /** Plano comercial da Tabela Oficial V3 (editável em "Gerenciar Planos"). */
 export interface PlanoComercial {
-  id?: number;
+  id?: string;
   code: string;
   name: string;
   subtitle: string;

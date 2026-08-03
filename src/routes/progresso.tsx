@@ -82,12 +82,12 @@ function ProgressoPage() {
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [activeId, setActiveId] = useState<number | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [pendingMove, setPendingMove] = useState<{ client: Client; toStage: StageKey } | null>(null);
   const [showNew, setShowNew] = useState<"lead" | "cliente" | null>(null);
   const [showColumns, setShowColumns] = useState(false);
   const [overStage, setOverStage] = useState<StageKey | null>(null);
-  const [landedId, setLandedId] = useState<number | null>(null);
+  const [landedId, setLandedId] = useState<string | null>(null);
   const [upsellTarget, setUpsellTarget] = useState<Client | null>(null);
 
   const grouped = useMemo(() => {
@@ -119,7 +119,7 @@ function ProgressoPage() {
   };
 
   const onDragStart = (e: DragStartEvent) => {
-    setActiveId(Number(e.active.id));
+    setActiveId(String(e.active.id));
     setOverStage(null);
   };
 
@@ -141,7 +141,7 @@ function ProgressoPage() {
     const overId = String(over.id);
     if (!overId.startsWith("col:")) return;
     const toStage = overId.slice(4) as StageKey;
-    const client = clients.find((c) => c.id === Number(active.id));
+    const client = clients.find((c) => c.id === String(active.id));
     if (!client || client.stage === toStage) return;
     if (missingRequired(client, toStage)) {
       setPendingMove({ client, toStage });
@@ -150,7 +150,7 @@ function ProgressoPage() {
     await performMove(client, toStage);
   };
 
-  const deleteClient = async (id: number) => {
+  const deleteClient = async (id: string) => {
     const target = clients.find((c) => c.id === id);
     const ok = await confirm({
       title: "Excluir este cadastro?",
@@ -224,7 +224,7 @@ function ProgressoPage() {
                     });
                     return;
                   }
-                  navigate({ to: "/apresentacao/$id", params: { id: String(tpl.id) }, search: { clientId: c.id!, nicheId: nicheId ?? 0 } });
+                  navigate({ to: "/apresentacao/$id", params: { id: String(tpl.id) }, search: { clientId: c.id!, nicheId: nicheId ?? undefined } });
                 }}
                 onScope={(c) => navigate({ to: "/escopos", search: { clientId: c.id! } })}
                 showPresent={col.key === "diagnostico" || col.key === "proposta"}
@@ -382,8 +382,8 @@ type ColumnProps = {
   items: Client[];
   isOver: boolean;
   draggingFrom: StageKey | null;
-  landedId: number | null;
-  onDelete: (id: number) => void;
+  landedId: string | null;
+  onDelete: (id: string) => void;
   onPresent: (c: Client) => void;
   onScope: (c: Client) => void;
   onFinishOneOff: (c: Client) => void;
@@ -441,7 +441,7 @@ function Column({ stage, label, color, items, isOver, draggingFrom, landedId, on
 }
 
 type CardActions = {
-  onDelete?: (id: number) => void;
+  onDelete?: (id: string) => void;
   onPresent?: (c: Client) => void;
   onScope?: (c: Client) => void;
   onFinishOneOff?: (c: Client) => void;
@@ -790,7 +790,7 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
             <Field label="Nicho">
               <SelectField
                 value={f.nicheId ?? ""}
-                onChange={(v) => setF({ ...f, nicheId: v ? Number(v) : undefined })}
+                onChange={(v) => setF({ ...f, nicheId: v || undefined })}
                 options={[{ value: "", label: "Selecione o nicho…" }, ...niches.map((n) => ({ value: String(n.id), label: n.name }))]}
               />
             </Field>

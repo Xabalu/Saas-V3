@@ -308,7 +308,7 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
   const updatePlanoMut = useUpdatePlanoComercial();
   const deletePlanoMut = useDeletePlanoComercial();
   const clearAndSeedMut = useClearAndSeedPlanosComerciais();
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<PlanoComercial | null>(null);
 
   useEffect(() => {
