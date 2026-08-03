@@ -152,10 +152,20 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
   const [t, setT] = useState<Template>(template);
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [slidesDirty, setSlidesDirty] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const updateTemplateMut = useUpdateTemplate();
   const { data: templates = [] } = useTemplates();
+  // A lista vem sem as imagens (payload leve); o deck completo é buscado aqui.
+  const { data: full, isFetching: loadingSlides } = useTemplate(template.id ? String(template.id) : undefined);
+  const hydratedRef = useRef(false);
+
+  useEffect(() => {
+    if (!full || hydratedRef.current || slidesDirty) return;
+    hydratedRef.current = true;
+    setT((p) => ({ ...p, slides: full.slides }));
+  }, [full, slidesDirty]);
 
   const save = async () => {
     if (t.isDefault) {
@@ -164,11 +174,19 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
         await updateTemplateMut.mutateAsync({ id: String(st.id!), patch: { isDefault: false } });
       }
     }
-    await updateTemplateMut.mutateAsync({ id: String(template.id!), patch: t });
+    // Só reescreve os slides no banco quando realmente mudaram — evita
+    // reenviar megabytes de base64 a cada salvamento.
+    const { slides, ...meta } = t;
+    const patch: Partial<Template> = slidesDirty ? { ...meta, slides } : meta;
+    await updateTemplateMut.mutateAsync({ id: String(template.id!), patch });
     onClose();
   };
 
-  const addSlide = () => setT((p) => ({ ...p, slides: [...p.slides, { id: crypto.randomUUID(), title: "Novo slide", body: "", index: p.slides.length + 1 }] }));
+  const addSlide = () => {
+    setSlidesDirty(true);
+    setT((p) => ({ ...p, slides: [...p.slides, { id: crypto.randomUUID(), title: "Novo slide", body: "", index: p.slides.length + 1 }] }));
+  };
+
 
   const onFile = async (file?: File | null) => {
     if (!file) return;
