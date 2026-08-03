@@ -211,16 +211,23 @@ export const upsertPipelineColumns = createServerFn({ method: "POST" })
 // ---------------------------------------------------------------------------
 export const getTemplates = createServerFn({ method: "GET" }).handler(async () => {
   const rs = await turso.execute("SELECT * FROM templates ORDER BY created_at DESC");
-  const templates: Template[] = [];
-  for (const r of rs.rows) {
+  if (!rs.rows.length) return [] as Template[];
+  // Uma única consulta para todos os slides — evita N+1 e a lista demorar a atualizar.
+  const slidesRs = await turso.execute('SELECT * FROM template_slides ORDER BY "index" ASC');
+  const byTemplate = new Map<string, ReturnType<typeof rowToSlide>[]>();
+  for (const s of slidesRs.rows) {
+    const row = s as unknown as Record<string, unknown>;
+    const key = String(row.template_id);
+    const list = byTemplate.get(key) ?? [];
+    list.push(rowToSlide(row));
+    byTemplate.set(key, list);
+  }
+  return rs.rows.map((r) => {
     const row = r as unknown as Record<string, unknown>;
     const tpl = rowToTemplate(row);
-    // Fetch slides
-    const slidesRs = await turso.execute({ sql: 'SELECT * FROM template_slides WHERE template_id = ? ORDER BY "index" ASC', args: [String(row.id)] });
-    tpl.slides = slidesRs.rows.map((s) => rowToSlide(s as unknown as Record<string, unknown>));
-    templates.push(tpl);
-  }
-  return templates;
+    tpl.slides = byTemplate.get(String(row.id)) ?? [];
+    return tpl;
+  });
 });
 
 export const getTemplate = createServerFn({ method: "GET" })
