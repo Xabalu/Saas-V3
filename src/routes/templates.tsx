@@ -27,18 +27,23 @@ function TemplatesPage() {
   const deleteTemplateMut = useDeleteTemplate();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Template | null>(null);
+  const [autoImport, setAutoImport] = useState(false);
 
   const filtered = templates.filter((t) => !q || t.name.toLowerCase().includes(q.toLowerCase()));
 
   const addTpl = async (type: "RN1" | "RN2") => {
-    await createTemplateMut.mutateAsync({
+    const draft: Omit<Template, "id"> = {
       type,
       name: `Novo Template ${type}`,
-      slides: [{ id: crypto.randomUUID(), title: "Novo slide", body: "" }],
+      slides: [{ id: crypto.randomUUID(), title: "Novo slide", body: "", index: 1 }],
       questionInsertAfterSlide: 1,
       createdAt: Date.now(),
-    });
+    };
+    const id = await createTemplateMut.mutateAsync(draft);
+    setAutoImport(true);
+    setEditing({ ...draft, id: String(id) } as Template);
   };
+
 
   const setDefaultTpl = async (t: Template) => {
     const next = !t.isDefault;
