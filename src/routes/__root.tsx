@@ -35,6 +35,8 @@ import { usePrivacyStore, configureAutoReenable } from "../lib/stores/privacy-st
 import { useSettingsStore } from "../lib/stores/settings-store";
 import { AppDialogsProvider } from "../components/app-dialogs";
 
+const ASSET_VERSION = "1";
+
 const NO_FOUC = `(function(){try{var t=localStorage.getItem('mv3-theme')||'dark';if(t==='light')document.documentElement.classList.add('light-theme');var c=localStorage.getItem('mv3-sidebar');if(c==='1')document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})();`;
 
 function NotFoundComponent() {
