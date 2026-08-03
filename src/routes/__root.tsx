@@ -35,6 +35,8 @@ import { usePrivacyStore, configureAutoReenable } from "../lib/stores/privacy-st
 import { useSettingsStore } from "../lib/stores/settings-store";
 import { AppDialogsProvider } from "../components/app-dialogs";
 
+const ASSET_VERSION = "1";
+
 const NO_FOUC = `(function(){try{var t=localStorage.getItem('mv3-theme')||'dark';if(t==='light')document.documentElement.classList.add('light-theme');var c=localStorage.getItem('mv3-sidebar');if(c==='1')document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})();`;
 
 function NotFoundComponent() {
@@ -81,12 +83,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:description", content: "Pipeline, apresentador e propostas em um só lugar." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "theme-color", content: "#16181d" },
+      { name: "apple-mobile-web-app-title", content: "Método V3" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
     ],
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Archivo+Black&family=Hind:wght@300;400;500;600;700&display=swap" },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: `/favicon.ico?v=${ASSET_VERSION}`, sizes: "32x32" },
+      { rel: "icon", href: `/favicon.svg?v=${ASSET_VERSION}`, type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: `/apple-touch-icon.png?v=${ASSET_VERSION}` },
+      { rel: "manifest", href: `/site.webmanifest?v=${ASSET_VERSION}` },
     ],
     scripts: [{ children: NO_FOUC }],
   }),
