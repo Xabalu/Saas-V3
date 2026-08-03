@@ -9,6 +9,8 @@ import {
   rowToTemplate,
   rowToSlide,
   rowToPlanoComercial,
+  slideInsertBatches,
+
 } from "./server-db.helpers.server";
 import {
   DEFAULT_COLUMNS,
