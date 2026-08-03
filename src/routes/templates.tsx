@@ -196,7 +196,9 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
       const { parsePresentationFile } = await import("@/lib/parsers/pptx");
       const slides = await parsePresentationFile(file, (done, total) => setBusy({ done, total }));
       if (!slides.length) throw new Error("Nenhum slide encontrado no arquivo.");
+      setSlidesDirty(true);
       const baseName = file.name.replace(/\.[^.]+$/, "").trim();
+
       setT((p) => ({
         ...p,
         slides,
