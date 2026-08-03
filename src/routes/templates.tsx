@@ -136,12 +136,19 @@ function TemplatesPage() {
         )}
       </div>
 
-      {editing && <TemplateEditorModal template={editing} niches={niches} onClose={() => setEditing(null)} />}
+      {editing && (
+        <TemplateEditorModal
+          template={editing}
+          niches={niches}
+          autoImport={autoImport}
+          onClose={() => { setEditing(null); setAutoImport(false); }}
+        />
+      )}
     </div>
   );
 }
 
-function TemplateEditorModal({ template, niches: _n, onClose }: { template: Template; niches: Niche[]; onClose: () => void }) {
+function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { template: Template; niches: Niche[]; autoImport?: boolean; onClose: () => void }) {
   const [t, setT] = useState<Template>(template);
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -187,6 +194,12 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
       if (fileRef.current) fileRef.current.value = "";
     }
   };
+
+  useEffect(() => {
+    if (!autoImport) return;
+    const id = window.setTimeout(() => fileRef.current?.click(), 250);
+    return () => window.clearTimeout(id);
+  }, [autoImport]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
