@@ -27,18 +27,23 @@ function TemplatesPage() {
   const deleteTemplateMut = useDeleteTemplate();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Template | null>(null);
+  const [autoImport, setAutoImport] = useState(false);
 
   const filtered = templates.filter((t) => !q || t.name.toLowerCase().includes(q.toLowerCase()));
 
   const addTpl = async (type: "RN1" | "RN2") => {
-    await createTemplateMut.mutateAsync({
+    const draft: Omit<Template, "id"> = {
       type,
       name: `Novo Template ${type}`,
-      slides: [{ id: crypto.randomUUID(), title: "Novo slide", body: "" }],
+      slides: [{ id: crypto.randomUUID(), title: "Novo slide", body: "", index: 1 }],
       questionInsertAfterSlide: 1,
       createdAt: Date.now(),
-    });
+    };
+    const id = await createTemplateMut.mutateAsync(draft);
+    setAutoImport(true);
+    setEditing({ ...draft, id: String(id) } as Template);
   };
+
 
   const setDefaultTpl = async (t: Template) => {
     const next = !t.isDefault;
@@ -131,12 +136,19 @@ function TemplatesPage() {
         )}
       </div>
 
-      {editing && <TemplateEditorModal template={editing} niches={niches} onClose={() => setEditing(null)} />}
+      {editing && (
+        <TemplateEditorModal
+          template={editing}
+          niches={niches}
+          autoImport={autoImport}
+          onClose={() => { setEditing(null); setAutoImport(false); }}
+        />
+      )}
     </div>
   );
 }
 
-function TemplateEditorModal({ template, niches: _n, onClose }: { template: Template; niches: Niche[]; onClose: () => void }) {
+function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { template: Template; niches: Niche[]; autoImport?: boolean; onClose: () => void }) {
   const [t, setT] = useState<Template>(template);
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -182,6 +194,12 @@ function TemplateEditorModal({ template, niches: _n, onClose }: { template: Temp
       if (fileRef.current) fileRef.current.value = "";
     }
   };
+
+  useEffect(() => {
+    if (!autoImport) return;
+    const id = window.setTimeout(() => fileRef.current?.click(), 250);
+    return () => window.clearTimeout(id);
+  }, [autoImport]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };

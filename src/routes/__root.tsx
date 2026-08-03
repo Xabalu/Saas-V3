@@ -165,7 +165,7 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
             <span className="inline-block size-1.5 rounded-full bg-[color:var(--success)] animate-live-dot" />
             <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[color:var(--gold-accent)]">Sessão ativa</span>
           </div>
-          <div className="mt-1 text-[10px] text-[color:var(--slate-light)]">Dados locais sincronizados neste dispositivo.</div>
+          <div className="mt-1 text-[10px] text-[color:var(--slate-light)]">Conectado ao banco Turso — leitura e gravação em nuvem.</div>
         </div>
       )}
 
