@@ -420,13 +420,34 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
 
   const startEdit = (p: PlanoComercial) => { setEditingId(p.id!); setDraft({ ...p }); };
 
+  /** Garante um código único (a coluna code tem UNIQUE por owner no banco). */
+  const uniqueCode = (base: string) => {
+    const taken = new Set(planos.map((p) => p.code.trim().toUpperCase()));
+    if (!taken.has(base.trim().toUpperCase())) return base;
+    let n = 2;
+    while (taken.has(`${base} ${n}`.toUpperCase())) n++;
+    return `${base} ${n}`;
+  };
+
   const saveDraft = async () => {
     if (!draft?.id) return;
     if (!draft.code.trim() || !draft.name.trim()) {
       notify({ title: "Preencha código e nome do plano", tone: "danger" });
       return;
     }
-    await updatePlanoMut.mutateAsync({ id: String(draft.id), patch: draft });
+    const duplicated = planos.some(
+      (p) => p.id !== draft.id && p.code.trim().toUpperCase() === draft.code.trim().toUpperCase()
+    );
+    if (duplicated) {
+      notify({ title: "Já existe um plano com este código", description: draft.code, tone: "danger" });
+      return;
+    }
+    try {
+      await updatePlanoMut.mutateAsync({ id: String(draft.id), patch: draft });
+    } catch (err) {
+      notify({ title: "Não foi possível salvar o plano", description: String((err as Error)?.message ?? err), tone: "danger" });
+      return;
+    }
     setEditingId(null);
     setDraft(null);
     notify({ title: "Plano atualizado", description: draft.code, tone: "success" });
@@ -437,7 +458,7 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
     const id = crypto.randomUUID();
     const newPlanPayload: PlanoComercial = {
       id,
-      code: `PLANO ${String(order + 1).padStart(2, "0")}`,
+      code: uniqueCode(`PLANO ${String(order + 1).padStart(2, "0")}`),
       name: "Novo Plano V3",
       subtitle: "Unidade Individual",
       variant: "absoluto",
@@ -451,7 +472,12 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
       order,
       isDefault: false,
     };
-    await createPlanoMut.mutateAsync(newPlanPayload);
+    try {
+      await createPlanoMut.mutateAsync(newPlanPayload);
+    } catch (err) {
+      notify({ title: "Não foi possível criar o plano", description: String((err as Error)?.message ?? err), tone: "danger" });
+      return;
+    }
     startEdit(newPlanPayload);
     notify({ title: "Novo plano criado", description: newPlanPayload.code, tone: "success" });
   };
@@ -459,14 +485,20 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
   const duplicatePlan = async (p: PlanoComercial) => {
     const order = planos.length ? Math.max(...planos.map((x) => x.order)) + 1 : 0;
     const { id: _omit, ...rest } = p;
-    await createPlanoMut.mutateAsync({
-      ...rest,
-      code: `${p.code} CÓPIA`,
-      order,
-      isDefault: false,
-    } as PlanoComercial);
+    try {
+      await createPlanoMut.mutateAsync({
+        ...rest,
+        code: uniqueCode(`${p.code} CÓPIA`),
+        order,
+        isDefault: false,
+      } as PlanoComercial);
+    } catch (err) {
+      notify({ title: "Não foi possível duplicar o plano", description: String((err as Error)?.message ?? err), tone: "danger" });
+      return;
+    }
     notify({ title: "Plano duplicado", description: p.code, tone: "success" });
   };
+
 
   const movePlan = async (p: PlanoComercial, dir: -1 | 1) => {
     const idx = planos.findIndex((x) => x.id === p.id);
