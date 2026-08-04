@@ -108,6 +108,13 @@ function PropostasV3Page() {
     setPlanoCode((planos.find((p) => p.isDefault) ?? planos.find((p) => p.code === DEFAULT_CODE) ?? planos[0]).code);
   }, [planos, planoCode]);
 
+  useEffect(() => {
+    if (!clientId || selectedClientId !== "") return;
+    if (clients.some((c) => String(c.id) === String(clientId))) {
+      setSelectedClientId(clientId);
+    }
+  }, [clients, clientId, selectedClientId]);
+
   const plano = useMemo(() => planos.find((p) => p.code === planoCode) ?? planos[0], [planos, planoCode]);
   const client = selectedClientId ? clients.find((c) => String(c.id) === String(selectedClientId)) : preSelected;
   const clientDisplay = companyName.trim() || client?.company || client?.name || "";
@@ -335,11 +342,11 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
 
   const addPlan = async () => {
     const order = planos.length ? Math.max(...planos.map((p) => p.order)) + 1 : 0;
-    await createPlanoMut.mutateAsync({
+    const newPlanPayload = {
       code: `PLANO ${String(order + 1).padStart(2, "0")}`,
       name: "Novo Plano V3",
       subtitle: "Unidade Individual",
-      variant: "absoluto",
+      variant: "absoluto" as const,
       multi: false,
       tagline: "Google + Meta",
       price: 0,
@@ -349,7 +356,11 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
       combustivelMeta: 0,
       order,
       isDefault: false,
-    } as PlanoComercial);
+    };
+    const newId = await createPlanoMut.mutateAsync(newPlanPayload as PlanoComercial);
+    const newPlan = { ...newPlanPayload, id: String(newId) } as PlanoComercial;
+    startEdit(newPlan);
+    notify({ title: "Novo plano criado", description: newPlan.code, tone: "success" });
   };
 
   const duplicatePlan = async (p: PlanoComercial) => {
@@ -368,8 +379,10 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
     const idx = planos.findIndex((x) => x.id === p.id);
     const target = planos[idx + dir];
     if (!target) return;
-    await updatePlanoMut.mutateAsync({ id: String(p.id!), patch: { order: target.order } });
-    await updatePlanoMut.mutateAsync({ id: String(target.id!), patch: { order: p.order } });
+    await Promise.all([
+      updatePlanoMut.mutateAsync({ id: String(p.id!), patch: { order: target.order } }),
+      updatePlanoMut.mutateAsync({ id: String(target.id!), patch: { order: p.order } }),
+    ]);
   };
 
   const importHtmlFile = async (file: File) => {
@@ -552,6 +565,7 @@ function PlanSheetEditor({
   onSave: () => void;
   onImportHtml: (f: File) => void;
 }) {
+  const { confirm, notify } = useDialogs();
   const [showPanel, setShowPanel] = useState(true);
   const doc: PlanDoc = useMemo(() => resolveDoc(draft), [draft]);
 
@@ -563,6 +577,37 @@ function PlanSheetEditor({
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
   }, [onCancel, onSave]);
+
+  const handleRestoreDefaultDoc = async () => {
+    const ok = await confirm({
+      title: "Restaurar conteúdo padrão da folha?",
+      description: "Todas as alterações de texto feitas diretamente na folha A4 serão redefinidas.",
+      confirmLabel: "Restaurar conteúdo",
+      tone: "danger",
+    });
+    if (ok) {
+      setDraft({ ...draft, doc: buildDefaultDoc(draft) });
+      notify({ title: "Conteúdo padrão restaurado", tone: "success" });
+    }
+  };
+
+  const pasteHtmlFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text.trim()) {
+        notify({ title: "Área de transferência vazia", tone: "danger" });
+        return;
+      }
+      setDraft({ ...draft, customHtml: text, useCustomHtml: true });
+      notify({ title: "HTML colado com sucesso", tone: "success" });
+    } catch {
+      notify({
+        title: "Não foi possível ler da área de transferência",
+        description: "Cole o conteúdo HTML diretamente na caixa de texto abaixo.",
+        tone: "danger",
+      });
+    }
+  };
 
   if (typeof document === "undefined") return null;
 
@@ -579,7 +624,7 @@ function PlanSheetEditor({
         <div className="flex flex-wrap items-center gap-2">
           <button
             className="btn-ghost inline-flex items-center gap-1.5 text-xs"
-            onClick={() => setDraft({ ...draft, doc: buildDefaultDoc(draft) })}
+            onClick={handleRestoreDefaultDoc}
           >
             <RefreshCw className="size-3.5" /> Restaurar conteúdo padrão
           </button>
@@ -596,18 +641,35 @@ function PlanSheetEditor({
       <div className="flex min-h-0 flex-1">
         {/* Folha */}
         <div className="a4-scroll min-w-0 flex-1 overflow-auto bg-[color:var(--navy-deep)] p-6">
-          <PlanSheet
-            plano={draft}
-            doc={doc}
-            editable
-            onChange={(d) => setDraft({ ...draft, doc: d })}
-            meta={{
-              cliente: "{{cliente}}",
-              dataEmissao: new Date().toISOString().slice(0, 10),
-              nivelAcesso: NIVEIS_ACESSO[0],
-              statusDoc: STATUS_DOC[0],
-            }}
-          />
+          {draft.useCustomHtml && draft.customHtml?.trim() ? (
+            <div
+              className="a4-page a4-corporate animate-fade-in"
+              dangerouslySetInnerHTML={{
+                __html: sanitizeHtml(
+                  applyTokens(draft.customHtml, {
+                    plano: draft,
+                    cliente: "{{cliente}}",
+                    data: new Date().toLocaleDateString("pt-BR"),
+                    nivel: NIVEIS_ACESSO[0],
+                    status: STATUS_DOC[0],
+                  })
+                ),
+              }}
+            />
+          ) : (
+            <PlanSheet
+              plano={draft}
+              doc={doc}
+              editable
+              onChange={(d) => setDraft({ ...draft, doc: d })}
+              meta={{
+                cliente: "{{cliente}}",
+                dataEmissao: new Date().toISOString().slice(0, 10),
+                nivelAcesso: NIVEIS_ACESSO[0],
+                statusDoc: STATUS_DOC[0],
+              }}
+            />
+          )}
         </div>
 
         {/* Painel avançado */}
@@ -651,6 +713,9 @@ function PlanSheetEditor({
                   <Code2 className="size-3.5" /> HTML personalizado
                 </div>
                 <div className="flex items-center gap-1.5">
+                  <button type="button" className="btn-ghost inline-flex items-center gap-1.5 text-[11px]" onClick={pasteHtmlFromClipboard}>
+                    <ClipboardList className="size-3.5" /> Colar
+                  </button>
                   <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5 text-[11px]">
                     <Upload className="size-3.5" /> .html
                     <input type="file" accept=".html,.htm,text/html" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportHtml(f); e.target.value = ""; }} />
@@ -665,7 +730,7 @@ function PlanSheetEditor({
                 spellCheck={false}
                 placeholder={'<h1>{{nome}}</h1><p>Cliente: {{cliente}} — {{mensalidade}}/mês</p>'}
                 value={draft.customHtml ?? ""}
-                onChange={(e) => setDraft({ ...draft, customHtml: e.target.value })}
+                onChange={(e) => setDraft({ ...draft, customHtml: e.target.value, useCustomHtml: e.target.value.trim().length > 0 ? draft.useCustomHtml : false })}
               />
               <label className="mt-2 flex items-center gap-2 text-xs">
                 <input
