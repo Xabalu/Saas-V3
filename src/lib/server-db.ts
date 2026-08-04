@@ -329,7 +329,7 @@ export const getPlanosComerciais = createServerFn({ method: "GET" }).handler(asy
       const id = generateId();
       const now = new Date().toISOString();
       await turso.execute({
-        sql: `INSERT INTO planos_comerciais (id, owner_id, code, name, subtitle, variant, multi, tagline, price, setup, assessoria, combustivel_google, combustivel_meta, "order", is_default, custom_html, html_file_name, use_custom_html, doc, created_at, updated_at) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        sql: `INSERT OR IGNORE INTO planos_comerciais (id, owner_id, code, name, subtitle, variant, multi, tagline, price, setup, assessoria, combustivel_google, combustivel_meta, "order", is_default, custom_html, html_file_name, use_custom_html, doc, created_at, updated_at) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [id, p.code, p.name, p.subtitle, p.variant, p.multi ? 1 : 0, p.tagline, p.price, p.setup, p.assessoria, p.combustivelGoogle, p.combustivelMeta, p.order, p.isDefault ? 1 : 0, p.customHtml ?? null, p.htmlFileName ?? null, p.useCustomHtml ? 1 : 0, p.doc ? JSON.stringify(p.doc) : null, now, now],
       });
     }
