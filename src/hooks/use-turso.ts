@@ -16,6 +16,7 @@ import {
   createTemplate as createTemplateFn,
   updateTemplate as updateTemplateFn,
   deleteTemplate as deleteTemplateFn,
+  saveTemplateSlidesChunk as saveTemplateSlidesChunkFn,
   getPlanosComerciais,
   createPlanoComercial as createPlanoComercialFn,
   updatePlanoComercial as updatePlanoComercialFn,
@@ -26,6 +27,7 @@ import type {
   Client,
   Niche,
   Template,
+  Slide,
   PipelineColumn,
   PlanoComercial,
   HistoryEntry,
@@ -194,6 +196,18 @@ export function useDeleteTemplate() {
   return useMutation({
     mutationFn: (id: string) => deleteTemplateFn({ data: id }),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.templates }),
+  });
+}
+
+export function useSaveTemplateSlidesChunk() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { templateId: string; slides: Slide[]; isFirstChunk: boolean }) =>
+      saveTemplateSlidesChunkFn({ data: args }),
+    onSuccess: (_, variables) => {
+      qc.invalidateQueries({ queryKey: queryKeys.templates });
+      qc.invalidateQueries({ queryKey: queryKeys.template(variables.templateId) });
+    },
   });
 }
 

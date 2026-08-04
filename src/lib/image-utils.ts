@@ -12,8 +12,8 @@
  */
 export async function compressImageDataUrl(
   dataUrl: string,
-  maxWidth = 1280,
-  quality = 0.75
+  maxWidth = 1024,
+  quality = 0.65
 ): Promise<string> {
   // Se não for data URL ou se for SVG/muito pequeno, não precisa comprimir
   if (!dataUrl || !dataUrl.startsWith("data:") || dataUrl.length < 5000) {

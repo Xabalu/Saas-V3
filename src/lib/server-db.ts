@@ -293,6 +293,19 @@ export const deleteTemplate = createServerFn({ method: "POST" })
     await turso.execute({ sql: "DELETE FROM templates WHERE id = ?", args: [id] });
   });
 
+export const saveTemplateSlidesChunk = createServerFn({ method: "POST" })
+  .validator((data: { templateId: string; slides: Slide[]; isFirstChunk: boolean }) => data)
+  .handler(async ({ data: { templateId, slides, isFirstChunk } }) => {
+    if (isFirstChunk) {
+      await turso.execute({ sql: "DELETE FROM template_slides WHERE template_id = ?", args: [templateId] });
+    }
+    if (slides && slides.length > 0) {
+      for (const batch of slideInsertBatches(templateId, slides)) {
+        await turso.batch(batch as never, "write");
+      }
+    }
+  });
+
 // ---------------------------------------------------------------------------
 // PLANOS COMERCIAIS
 // ---------------------------------------------------------------------------

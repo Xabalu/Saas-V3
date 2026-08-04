@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { Plus, Trash2, Check, MonitorPlay, Play, Pencil, Search, Eye, FileUp, AlertCircle, Star } from "lucide-react";
 import { type Template, type Niche } from "@/lib/db";
 import { compressImageDataUrl } from "@/lib/image-utils";
-import { useTemplates, useTemplate, useNiches, useCreateTemplate, useUpdateTemplate, useDeleteTemplate } from "@/hooks/use-turso";
+import { useTemplates, useTemplate, useNiches, useCreateTemplate, useUpdateTemplate, useDeleteTemplate, useSaveTemplateSlidesChunk } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
 
 export const Route = createFileRoute("/templates")({
@@ -194,6 +194,7 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const updateTemplateMut = useUpdateTemplate();
+  const saveSlidesChunkMut = useSaveTemplateSlidesChunk();
   const { data: templates = [] } = useTemplates();
   // A lista vem sem as imagens (payload leve); o deck completo é buscado aqui.
   const { data: full, isFetching: loadingSlides } = useTemplate(template.id ? String(template.id) : undefined);
@@ -214,23 +215,39 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
           await updateTemplateMut.mutateAsync({ id: String(st.id!), patch: { isDefault: false } });
         }
       }
-      // Compressão das imagens antes de enviar para evitar Request Entity Too Large
-      let finalSlides = t.slides;
+
+      // 1. Salva metadados do template
+      const { slides: _unused, ...meta } = t;
+      await updateTemplateMut.mutateAsync({ id: String(template.id!), patch: meta });
+
+      // 2. Se os slides foram modificados, faz a compressão e envio fracionado em chunks de 3 slides
       if (slidesDirty) {
         setBusy({ done: 0, total: t.slides.length });
-        finalSlides = await Promise.all(
+        const compressedSlides = await Promise.all(
           t.slides.map(async (s, idx) => {
             if (!s.imageDataUrl) return s;
-            const compressed = await compressImageDataUrl(s.imageDataUrl, 1280, 0.75);
+            const compressed = await compressImageDataUrl(s.imageDataUrl, 1024, 0.65);
             setBusy({ done: idx + 1, total: t.slides.length });
             return { ...s, imageDataUrl: compressed };
           })
         );
+
+        const CHUNK_SIZE = 3;
+        const total = compressedSlides.length;
+        let chunkIndex = 0;
+
+        for (let i = 0; i < total; i += CHUNK_SIZE) {
+          const chunk = compressedSlides.slice(i, i + CHUNK_SIZE);
+          setBusy({ done: Math.min(i + CHUNK_SIZE, total), total });
+          await saveSlidesChunkMut.mutateAsync({
+            templateId: String(template.id!),
+            slides: chunk,
+            isFirstChunk: chunkIndex === 0,
+          });
+          chunkIndex++;
+        }
       }
 
-      const { slides: _unused, ...meta } = t;
-      const patch: Partial<Template> = slidesDirty ? { ...meta, slides: finalSlides } : meta;
-      await updateTemplateMut.mutateAsync({ id: String(template.id!), patch });
       notify({ title: "Template salvo", tone: "success" });
       onClose();
     } catch (e: any) {
