@@ -124,7 +124,7 @@ export function rowToPlanoComercial(r: Record<string, unknown>): PlanoComercial 
 // ---------------------------------------------------------------------------
 // Slides — inserção em lote (evita N requisições HTTP ao Turso)
 // ---------------------------------------------------------------------------
-const SLIDE_INSERT_SQL = `INSERT INTO template_slides (id, owner_id, template_id, "index", title, body, image_path, image_data_url, width, height) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?)`;
+const SLIDE_INSERT_SQL = `INSERT OR REPLACE INTO template_slides (id, owner_id, template_id, "index", title, body, image_path, image_data_url, width, height) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 export function slideInsertBatches(
   templateId: string,

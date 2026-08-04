@@ -232,7 +232,7 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
           })
         );
 
-        const CHUNK_SIZE = 3;
+        const CHUNK_SIZE = 1;
         const total = compressedSlides.length;
         let chunkIndex = 0;
 
