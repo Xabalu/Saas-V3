@@ -54,10 +54,12 @@ export function useClients() {
     queryKey: queryKeys.clients,
     queryFn: () => getClients(),
     initialData: [],
+    initialDataUpdatedAt: 0,
     staleTime: 30_000,
     gcTime: 300_000,
   });
 }
+
 
 export function useClient(id: string | undefined) {
   return useQuery({
