@@ -65,8 +65,7 @@ function TemplatesPage() {
           <p className="mt-1 max-w-2xl text-sm text-[color:var(--slate-light)]">Gerencie reuniões RN1 e RN2, anexando slides com apresentações em alta fidelidade.</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => addTpl("RN1")} className="btn-ghost inline-flex items-center gap-1.5 text-xs">+ RN1</button>
-          <button onClick={() => addTpl("RN2")} className="btn-gold inline-flex items-center gap-2"><Plus className="size-4" /> Criar Novo Template</button>
+          <NewTemplateDropdown onPick={addTpl} />
         </div>
       </div>
 
@@ -148,7 +147,45 @@ function TemplatesPage() {
   );
 }
 
+function NewTemplateDropdown({ onPick }: { onPick: (type: "RN1" | "RN2") => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="relative" ref={ref}>
+      <button className="btn-gold inline-flex items-center gap-2" onClick={() => setOpen((v) => !v)}>
+        <Plus className="size-4" /> Criar Novo Template
+      </button>
+      {open && (
+        <div className="absolute right-0 z-30 mt-2 w-56 overflow-hidden rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-surface)] shadow-xl">
+          <button className="w-full px-4 py-2.5 text-left text-sm hover:bg-[color:var(--navy-deep)]" onClick={() => { onPick("RN1"); setOpen(false); }}>
+            Reunião RN1 (Diagnóstico)
+          </button>
+          <button className="w-full px-4 py-2.5 text-left text-sm hover:bg-[color:var(--navy-deep)]" onClick={() => { onPick("RN2"); setOpen(false); }}>
+            Reunião RN2 (Proposta)
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { template: Template; niches: Niche[]; autoImport?: boolean; onClose: () => void }) {
+  const { confirm, notify } = useDialogs();
   const [t, setT] = useState<Template>(template);
   const [busy, setBusy] = useState<{ done: number; total: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -168,18 +205,24 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
   }, [full, slidesDirty]);
 
   const save = async () => {
-    if (t.isDefault) {
-      const sameType = templates.filter((x) => x.type === t.type && x.isDefault && x.id !== template.id);
-      for (const st of sameType) {
-        await updateTemplateMut.mutateAsync({ id: String(st.id!), patch: { isDefault: false } });
+    if (busy) return;
+    try {
+      if (t.isDefault) {
+        const sameType = templates.filter((x) => x.type === t.type && x.isDefault && x.id !== template.id);
+        for (const st of sameType) {
+          await updateTemplateMut.mutateAsync({ id: String(st.id!), patch: { isDefault: false } });
+        }
       }
+      // Só reescreve os slides no banco quando realmente mudaram — evita
+      // reenviar megabytes de base64 a cada salvamento.
+      const { slides, ...meta } = t;
+      const patch: Partial<Template> = slidesDirty ? { ...meta, slides } : meta;
+      await updateTemplateMut.mutateAsync({ id: String(template.id!), patch });
+      notify({ title: "Template salvo", tone: "success" });
+      onClose();
+    } catch (e: any) {
+      notify({ title: "Erro ao salvar template", description: e?.message ?? "Tente novamente.", tone: "danger" });
     }
-    // Só reescreve os slides no banco quando realmente mudaram — evita
-    // reenviar megabytes de base64 a cada salvamento.
-    const { slides, ...meta } = t;
-    const patch: Partial<Template> = slidesDirty ? { ...meta, slides } : meta;
-    await updateTemplateMut.mutateAsync({ id: String(template.id!), patch });
-    onClose();
   };
 
   const addSlide = () => {
@@ -187,6 +230,25 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
     setT((p) => ({ ...p, slides: [...p.slides, { id: crypto.randomUUID(), title: "Novo slide", body: "", index: p.slides.length + 1 }] }));
   };
 
+  const removeSlide = async (slideId: string, slideIndex: number) => {
+    const slide = t.slides.find((x) => x.id === slideId);
+    if (slide?.imageDataUrl || slide?.title || slide?.body) {
+      const ok = await confirm({
+        title: `Excluir o slide ${slideIndex + 1}?`,
+        description: "Esta ação removerá o slide desta apresentação.",
+        confirmLabel: "Excluir slide",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+    setSlidesDirty(true);
+    const remaining = t.slides.filter((x) => x.id !== slideId);
+    setT((p) => ({
+      ...p,
+      slides: remaining,
+      questionInsertAfterSlide: Math.min(p.questionInsertAfterSlide, remaining.length),
+    }));
+  };
 
   const onFile = async (file?: File | null) => {
     if (!file) return;
@@ -319,7 +381,7 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
               <div key={s.id} className="rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-3">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--gold-accent)]">Slide {i + 1}{i + 1 === t.questionInsertAfterSlide ? " · perguntas do nicho entram aqui" : ""}</span>
-                  <button className="text-[color:var(--slate-light)] hover:text-[color:var(--danger)]" onClick={() => { setSlidesDirty(true); setT({ ...t, slides: t.slides.filter((x) => x.id !== s.id) }); }} aria-label={`Excluir slide ${i + 1}`}><Trash2 className="size-4" /></button>
+                  <button className="text-[color:var(--slate-light)] hover:text-[color:var(--danger)]" onClick={() => removeSlide(s.id, i)} aria-label={`Excluir slide ${i + 1}`}><Trash2 className="size-4" /></button>
                 </div>
                 {s.imageDataUrl ? (
                   <img src={s.imageDataUrl} alt={`Pré-visualização do slide ${i + 1}`} loading="lazy" className="w-full rounded border border-[color:var(--border-card)]" />

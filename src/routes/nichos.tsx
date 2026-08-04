@@ -37,7 +37,7 @@ function NichosPage() {
 
   const addNiche = async () => {
     const now = Date.now();
-    await createNicheMut.mutateAsync({
+    const draft: Omit<Niche, "id"> = {
       name: "Novo Nicho",
       slug: `novo-nicho-${String(now).slice(-4)}`,
       description: "",
@@ -46,7 +46,14 @@ function NichosPage() {
       questions: [],
       createdAt: now,
       updatedAt: now,
-    });
+    };
+    try {
+      const id = await createNicheMut.mutateAsync(draft);
+      setEditing({ ...draft, id: String(id) } as Niche);
+      notify({ title: "Nicho criado", description: "Edite as informações e salve.", tone: "success" });
+    } catch (err: any) {
+      notify({ title: "Erro ao criar nicho", description: err?.message ?? "Falha na comunicação.", tone: "danger" });
+    }
   };
 
   return (
@@ -145,10 +152,26 @@ function reindex(qs: NicheQuestion[]): NicheQuestion[] {
 }
 
 function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNiches: Niche[]; onClose: () => void }) {
+  const { confirm, notify } = useDialogs();
   const [n, setN] = useState<Niche>({ ...niche, questions: reindex(niche.questions ?? []) });
   const [tab, setTab] = useState<"markdown" | "questions">("markdown");
   const [md, setMd] = useState(niche.rawMarkdown || serializeNicheMarkdown(niche.questions ?? [], niche.systemInstructions ?? ""));
   const [slugTouched, setSlugTouched] = useState(Boolean(niche.slug));
+  const [isDirty, setIsDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const confirmClose = async () => {
+    if (isDirty) {
+      const ok = await confirm({
+        title: "Descartar alterações não salvas?",
+        description: "Você tem edições não salvas neste nicho. Se sair agora, elas serão perdidas.",
+        confirmLabel: "Descartar",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+    onClose();
+  };
 
   const errors = useMemo(() => {
     const e: string[] = [];
@@ -163,33 +186,44 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
   const applyMarkdown = () => {
     const parsed = parseNicheMarkdown(md, n.questions);
     setN({ ...n, questions: parsed.questions, systemInstructions: parsed.systemInstructions, rawMarkdown: md });
+    setIsDirty(true);
     setTab("questions");
   };
 
   const updateNicheMut = useUpdateNiche();
 
   const save = async () => {
-    if (errors.length) return;
-    const parsed = parseNicheMarkdown(md, n.questions);
-    const useMd = md.trim().length > 0 && parsed.questions.length > 0;
-    const questions = reindex(useMd ? parsed.questions : n.questions);
-    await updateNicheMut.mutateAsync({
-      id: String(niche.id!),
-      patch: {
-        name: n.name.trim(),
-        slug: n.slug.trim(),
-        description: n.description ?? "",
-        systemInstructions: useMd ? parsed.systemInstructions : (n.systemInstructions ?? ""),
-        rawMarkdown: useMd ? md : serializeNicheMarkdown(questions, n.systemInstructions ?? ""),
-        questions,
-        updatedAt: Date.now(),
-      },
-    });
-    onClose();
+    if (errors.length || saving) return;
+    setSaving(true);
+    try {
+      const parsed = parseNicheMarkdown(md, n.questions);
+      const useMd = md.trim().length > 0 && parsed.questions.length > 0;
+      const questions = reindex(useMd ? parsed.questions : n.questions);
+      await updateNicheMut.mutateAsync({
+        id: String(niche.id!),
+        patch: {
+          name: n.name.trim(),
+          slug: n.slug.trim(),
+          description: n.description ?? "",
+          systemInstructions: useMd ? parsed.systemInstructions : (n.systemInstructions ?? ""),
+          rawMarkdown: useMd ? md : serializeNicheMarkdown(questions, n.systemInstructions ?? ""),
+          questions,
+          updatedAt: Date.now(),
+        },
+      });
+      notify({ title: "Nicho salvo com sucesso", tone: "success" });
+      onClose();
+    } catch (err: any) {
+      notify({ title: "Erro ao salvar nicho", description: err?.message ?? "Tente novamente.", tone: "danger" });
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const addQ = () =>
+  const addQ = () => {
     setN({ ...n, questions: reindex([...n.questions, { id: crypto.randomUUID(), title: "Nova pergunta", body: "", enabled: true, order: n.questions.length, questionNumber: n.questions.length + 1 }]) });
+    setIsDirty(true);
+  };
 
   const move = (i: number, dir: -1 | 1) => {
     const qs = [...n.questions];
@@ -197,17 +231,19 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
     if (j < 0 || j >= qs.length) return;
     [qs[i], qs[j]] = [qs[j], qs[i]];
     setN({ ...n, questions: reindex(qs) });
+    setIsDirty(true);
   };
 
   const patchQ = (i: number, patch: Partial<NicheQuestion>) => {
     const qs = [...n.questions];
     qs[i] = { ...qs[i], ...patch };
     setN({ ...n, questions: qs });
+    setIsDirty(true);
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") void confirmClose();
     };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
@@ -216,17 +252,17 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [onClose]);
+  }, [isDirty]);
 
   if (typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[90] grid min-h-dvh place-items-center overflow-y-auto bg-[color:var(--modal-backdrop)] p-3 backdrop-blur-sm sm:p-4 animate-tab-in" onClick={onClose}>
+    <div className="fixed inset-0 z-[90] grid min-h-dvh place-items-center overflow-y-auto bg-[color:var(--modal-backdrop)] p-3 backdrop-blur-sm sm:p-4 animate-tab-in" onClick={() => void confirmClose()}>
       <div className="glass-card animate-scale-in max-h-[calc(100dvh-2rem)] w-full max-w-4xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[color:var(--border-card)] px-5 py-3">
           <h3 className="font-display font-semibold">Editar Nicho</h3>
-          <button className="btn-gold text-xs disabled:opacity-40" onClick={save} disabled={errors.length > 0}>
-            <Check className="mr-1 inline size-4" /> Salvar
+          <button className="btn-gold text-xs disabled:opacity-40" onClick={save} disabled={errors.length > 0 || saving}>
+            <Check className="mr-1 inline size-4" /> {saving ? "Salvando…" : "Salvar"}
           </button>
         </div>
 
@@ -241,6 +277,7 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
                 onChange={(e) => {
                   const name = e.target.value;
                   setN({ ...n, name, slug: slugTouched ? n.slug : slugify(name) });
+                  setIsDirty(true);
                 }}
               />
             </div>
@@ -254,16 +291,17 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
                   onChange={(e) => {
                     setSlugTouched(true);
                     setN({ ...n, slug: e.target.value });
+                    setIsDirty(true);
                   }}
                 />
-                <button className="btn-ghost px-2" title="Gerar slug a partir do nome" onClick={() => setN({ ...n, slug: slugify(n.name) })}>
+                <button className="btn-ghost px-2" title="Gerar slug a partir do nome" onClick={() => { setN({ ...n, slug: slugify(n.name) }); setIsDirty(true); }}>
                   <Wand2 className="size-4" />
                 </button>
               </div>
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">Descrição</label>
-              <input className="input-field" value={n.description ?? ""} onChange={(e) => setN({ ...n, description: e.target.value })} />
+              <input className="input-field" value={n.description ?? ""} onChange={(e) => { setN({ ...n, description: e.target.value }); setIsDirty(true); }} />
             </div>
           </div>
 
@@ -292,7 +330,7 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
                 Separe blocos com <code className="text-[color:var(--gold-accent)]">---</code>, use <code className="text-[color:var(--gold-accent)]">## PERGUNTA n — Título</code> para cada pergunta e blocos com
                 “Instruções do sistema / regras de renderização / idioma / acessibilidade” viram diretrizes. Linhas <code className="text-[color:var(--gold-accent)]">#&nbsp;SLIDE</code> são ignoradas.
               </p>
-              <textarea rows={14} className="input-field font-mono !text-xs leading-relaxed" placeholder={MD_PLACEHOLDER} value={md} onChange={(e) => setMd(e.target.value)} />
+              <textarea rows={14} className="input-field font-mono !text-xs leading-relaxed" placeholder={MD_PLACEHOLDER} value={md} onChange={(e) => { setMd(e.target.value); setIsDirty(true); }} />
               <div className="mt-2 flex items-center justify-between">
                 <span className="text-xs text-[color:var(--slate-light)]">{parseNicheMarkdown(md).questions.length} pergunta(s) detectada(s)</span>
                 <button className="btn-ghost inline-flex items-center gap-1.5 text-xs" onClick={applyMarkdown}>

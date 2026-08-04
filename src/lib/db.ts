@@ -115,7 +115,7 @@ export interface Template {
 
 export interface PipelineColumn {
   id?: string;
-  key: StageKey;
+  key: StageKey | (string & {});
   label: string;
   color: string;
   order: number;

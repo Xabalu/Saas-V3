@@ -85,12 +85,12 @@ function ProgressoPage() {
   const [pendingMove, setPendingMove] = useState<{ client: Client; toStage: StageKey } | null>(null);
   const [showNew, setShowNew] = useState<"lead" | "cliente" | null>(null);
   const [showColumns, setShowColumns] = useState(false);
-  const [overStage, setOverStage] = useState<StageKey | null>(null);
+  const [overStage, setOverStage] = useState<string | null>(null);
   const [landedId, setLandedId] = useState<string | null>(null);
   const [upsellTarget, setUpsellTarget] = useState<Client | null>(null);
 
   const grouped = useMemo(() => {
-    const map = new Map<StageKey, Client[]>();
+    const map = new Map<string, Client[]>();
     for (const col of columns) map.set(col.key, []);
     for (const c of clients.sort((a, b) => a.order - b.order)) {
       if (map.has(c.stage)) map.get(c.stage)!.push(c);
@@ -100,8 +100,8 @@ function ProgressoPage() {
 
   const activeClient = clients.find((c) => c.id === activeId) ?? null;
 
-  const missingRequired = (client: Client, toStage: StageKey) => {
-    const reqs = REQUIREMENTS[toStage];
+  const missingRequired = (client: Client, toStage: StageKey | (string & {})) => {
+    const reqs = REQUIREMENTS[toStage as StageKey];
     if (!reqs) return false;
     return reqs.some((r) => {
       const v = client[r.field];
@@ -109,9 +109,9 @@ function ProgressoPage() {
     });
   };
 
-  const performMove = async (client: Client, toStage: StageKey, delta?: Record<string, string | number | boolean | null>) => {
-    const patch: Partial<Client> = { stage: toStage, updatedAt: Date.now(), ...(delta ?? {}) };
-    const newEntry = { at: Date.now(), operator, action: "move", from: client.stage, to: toStage, delta };
+  const performMove = async (client: Client, toStage: StageKey | (string & {}), delta?: Record<string, string | number | boolean | null>) => {
+    const patch: Partial<Client> = { stage: toStage as StageKey, updatedAt: Date.now(), ...(delta ?? {}) };
+    const newEntry = { at: Date.now(), operator, action: "move", from: client.stage, to: toStage as StageKey, delta };
     await updateClientMut.mutateAsync({ id: String(client.id!), patch, newHistory: [newEntry] });
     setLandedId(client.id!);
     window.setTimeout(() => setLandedId((cur) => (cur === client.id! ? null : cur)), 900);
@@ -124,7 +124,7 @@ function ProgressoPage() {
 
   const onDragOver = (e: DragOverEvent) => {
     const overId = e.over ? String(e.over.id) : "";
-    setOverStage(overId.startsWith("col:") ? (overId.slice(4) as StageKey) : null);
+    setOverStage(overId.startsWith("col:") ? overId.slice(4) : null);
   };
 
   const onDragCancel = () => {
@@ -375,12 +375,12 @@ function EdgeScroller({ direction, scrollRef }: { direction: "left" | "right"; s
 }
 
 type ColumnProps = {
-  stage: StageKey;
+  stage: StageKey | (string & {});
   label: string;
   color: string;
   items: Client[];
   isOver: boolean;
-  draggingFrom: StageKey | null;
+  draggingFrom: string | null;
   landedId: string | null;
   onDelete: (id: string) => void;
   onPresent: (c: Client) => void;
@@ -600,32 +600,61 @@ function Modal({ title, subtitle, onClose, children, footer, wide }: { title: st
 function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { client: Client; toStage: StageKey; niches: any[]; onCancel: () => void; onSubmit: (delta: Record<string, string | number | boolean | null>) => void }) {
   const reqs = REQUIREMENTS[toStage] ?? [];
   const [values, setValues] = useState<Record<string, any>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const stageLabels: Record<string, string> = {
+    diagnostico: "Reunião de Diagnóstico",
+    proposta: "Reunião de Proposta",
+    cliente: "Cliente Ativo",
+    proposta_excluida: "Proposta Excluída",
+    proposta_recusada: "Proposta Recusada",
+  };
+
+  const validateAndSubmit = () => {
+    const errs: Record<string, string> = {};
+    for (const r of reqs) {
+      const val = values[r.field as string] ?? client[r.field];
+      if (val === undefined || val === null || val === "" || (r.type === "number" && !val)) {
+        errs[r.field as string] = `${r.label} é obrigatório.`;
+      }
+    }
+    setErrors(errs);
+    if (Object.keys(errs).length === 0) {
+      onSubmit(values);
+    }
+  };
+
   return (
-    <Modal title={`Complete os dados para mover: ${toStage}`} onClose={onCancel} wide
+    <Modal title={`Complete os dados para mover: ${stageLabels[toStage] ?? toStage}`} onClose={onCancel} wide
       footer={
         <>
           <button className="btn-ghost" onClick={onCancel}>Cancelar</button>
-          <button className="btn-gold" onClick={() => onSubmit(values)}>Confirmar movimentação</button>
+          <button className="btn-gold" onClick={validateAndSubmit}>Confirmar movimentação</button>
         </>
       }
     >
       <div className="space-y-3">
         {reqs.map((r) => (
           <div key={String(r.field)}>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">{r.label}</label>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">
+              {r.label} <span className="text-[color:var(--gold-accent)]">*</span>
+            </label>
             {r.type === "niche" ? (
-              <select className="input-field" value={values[r.field as string] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [r.field]: Number(e.target.value) }))}>
+              <select className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value ? Number(e.target.value) : "" })); setErrors((err) => ({ ...err, [r.field]: "" })); }}>
                 <option value="">Selecione…</option>
                 {niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
               </select>
             ) : r.type === "textarea" ? (
-              <textarea rows={3} className="input-field" value={values[r.field as string] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [r.field]: e.target.value }))} />
+              <textarea rows={3} className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
             ) : r.type === "number" ? (
-              <input className="input-field" inputMode="numeric" value={values[r.field as string] !== undefined ? brl(values[r.field as string]) : ""} onChange={(e) => setValues((v) => ({ ...v, [r.field]: parseBRLInput(e.target.value) }))} />
+              <input className="input-field" inputMode="numeric" value={(values[r.field as string] ?? client[r.field]) !== undefined ? brl(values[r.field as string] ?? client[r.field]) : ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: parseBRLInput(e.target.value) })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
             ) : r.type === "cpf-cnpj" ? (
-              <input className="input-field" value={values[r.field as string] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [r.field]: maskCpfCnpj(e.target.value) }))} />
+              <input className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: maskCpfCnpj(e.target.value) })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
             ) : (
-              <input className="input-field" value={values[r.field as string] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [r.field]: e.target.value }))} />
+              <input className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
+            )}
+            {errors[r.field as string] && (
+              <p className="mt-1 text-[11px] text-[color:var(--danger)]">{errors[r.field as string]}</p>
             )}
           </div>
         ))}
@@ -885,65 +914,181 @@ function CurrencyInput({ value, onChange }: { value: number | undefined; onChang
 
 function ManageColumnsModal({ onClose }: { onClose: () => void }) {
   const { data: columns = [] } = usePipelineColumns();
+  const { data: clients = [] } = useClients();
   const upsertColumnsMut = useUpsertPipelineColumns();
+  const { confirm, notify } = useDialogs();
 
-  const updateColumnLocally = (col: PipelineColumn, patch: Partial<PipelineColumn>) => {
-    const next = columns.map((c) => (c.id === col.id ? { ...c, ...patch } : c));
-    void upsertColumnsMut.mutateAsync(next);
-  };
+  const [localColumns, setLocalColumns] = useState<PipelineColumn[]>(() =>
+    columns.slice().sort((a, b) => a.order - b.order)
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const move = async (index: number, dir: -1 | 1) => {
-    const target = index + dir;
-    if (target < 0 || target >= columns.length) return;
-    const list = columns.slice();
-    const [item] = list.splice(index, 1);
-    list.splice(target, 0, item);
-    const updated = list.map((c, i) => ({ ...c, order: i }));
-    await upsertColumnsMut.mutateAsync(updated);
-  };
+  useEffect(() => {
+    setLocalColumns(columns.slice().sort((a, b) => a.order - b.order));
+  }, [columns]);
 
-  const reset = async () => {
-    const updated = columns.map((c) => {
-      const def = DEFAULT_COLUMNS.findIndex((d: { key: StageKey }) => d.key === c.key);
-      return def >= 0 ? { ...c, order: def } : c;
+  const isSystemColumn = (key: string) => DEFAULT_COLUMNS.some((d) => d.key === key);
+
+  const updateLocally = (index: number, patch: Partial<PipelineColumn>) => {
+    setLocalColumns((prev) => {
+      const next = prev.slice();
+      next[index] = { ...next[index], ...patch };
+      return next;
     });
-    await upsertColumnsMut.mutateAsync(updated);
+  };
+
+  const addColumn = () => {
+    const newKey = `custom_${Date.now().toString(36)}`;
+    const newCol: PipelineColumn = {
+      key: newKey,
+      label: "Nova Coluna",
+      color: "#a855f7",
+      order: localColumns.length,
+    };
+    setLocalColumns((prev) => [...prev, newCol]);
+  };
+
+  const removeColumn = async (index: number) => {
+    const col = localColumns[index];
+    if (isSystemColumn(col.key)) return;
+
+    const clientsInCol = clients.filter((c) => c.stage === col.key);
+    if (clientsInCol.length > 0) {
+      const ok = await confirm({
+        title: `Excluir coluna "${col.label}"?`,
+        description: `Existem ${clientsInCol.length} registro(s) nesta coluna. Ao salvá-la como excluída, esses cards precisarão ser movidos no Kanban.`,
+        confirmLabel: "Remover coluna",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+
+    setLocalColumns((prev) => {
+      const filtered = prev.filter((_, i) => i !== index);
+      return filtered.map((c, i) => ({ ...c, order: i }));
+    });
+  };
+
+  const move = (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= localColumns.length) return;
+    setLocalColumns((prev) => {
+      const list = prev.slice();
+      const [item] = list.splice(index, 1);
+      list.splice(target, 0, item);
+      return list.map((c, i) => ({ ...c, order: i }));
+    });
+  };
+
+  const reset = () => {
+    const updated = localColumns
+      .map((c) => {
+        const def = DEFAULT_COLUMNS.findIndex((d) => d.key === c.key);
+        return def >= 0 ? { ...c, order: def } : c;
+      })
+      .sort((a, b) => a.order - b.order);
+    setLocalColumns(updated);
+  };
+
+  const handleSave = async () => {
+    if (localColumns.some((c) => !c.label.trim())) {
+      setError("Todas as colunas precisam ter um nome válido.");
+      return;
+    }
+    if (localColumns.length === 0) {
+      setError("Você deve manter pelo menos uma coluna.");
+      return;
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      await upsertColumnsMut.mutateAsync(localColumns);
+      notify({ title: "Colunas salvas", tone: "success" });
+      onClose();
+    } catch (e: any) {
+      setError(e?.message ?? "Erro ao salvar colunas.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <Modal title="Gerenciar Colunas" subtitle="Reordene as etapas do funil e ajuste nome e cor de cada coluna." onClose={onClose} wide>
+    <Modal
+      title="Gerenciar Colunas"
+      subtitle="Adicione, remova e reordene as etapas do funil comercial."
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <button className="btn-ghost mr-auto" onClick={reset}>Restaurar ordem padrão</button>
+          <button className="btn-ghost" onClick={onClose} disabled={saving}>Cancelar</button>
+          <button className="btn-gold" onClick={handleSave} disabled={saving}>
+            {saving ? "Salvando…" : "Salvar alterações"}
+          </button>
+        </>
+      }
+    >
+      <div className="mb-3 flex items-center justify-between">
+        <span className="text-xs text-[color:var(--slate-light)]">{localColumns.length} colunas configuradas</span>
+        <button className="btn-ghost inline-flex items-center gap-1.5 text-xs" onClick={addColumn}>
+          <Plus className="size-3.5" /> Nova Coluna
+        </button>
+      </div>
+
+      {error && (
+        <div className="mb-3 rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 p-2.5 text-xs text-[color:var(--danger)]">
+          {error}
+        </div>
+      )}
+
       <div className="space-y-2">
-        {columns.map((c, i) => (
-          <div key={c.id} className="flex items-center gap-2 rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-2">
-            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-[color:var(--surface-raised)] font-display text-[11px] text-[color:var(--slate-light)]">{i + 1}</span>
-            <input type="color" value={c.color} onChange={(e) => updateColumnLocally(c, { color: e.target.value })} className="h-8 w-10 cursor-pointer rounded" aria-label={`Cor da coluna ${c.label}`} />
-            <input className="input-field" value={c.label} onChange={(e) => updateColumnLocally(c, { label: e.target.value })} aria-label={`Nome da coluna ${c.label}`} />
-            <div className="flex shrink-0 flex-col gap-0.5">
-              <button
-                onClick={() => move(i, -1)}
-                disabled={i === 0}
-                aria-label={`Mover ${c.label} para a esquerda`}
-                className="tap grid size-6 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:border-[color:var(--gold-accent)] hover:text-[color:var(--gold-accent)] disabled:opacity-25"
-              >
-                <ChevronUp className="size-3.5" />
-              </button>
-              <button
-                onClick={() => move(i, 1)}
-                disabled={i === columns.length - 1}
-                aria-label={`Mover ${c.label} para a direita`}
-                className="tap grid size-6 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:border-[color:var(--gold-accent)] hover:text-[color:var(--gold-accent)] disabled:opacity-25"
-              >
-                <ChevronDown className="size-3.5" />
-              </button>
+        {localColumns.map((c, i) => {
+          const isSys = isSystemColumn(c.key);
+          return (
+            <div key={c.id ?? c.key} className="flex items-center gap-2 rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-2">
+              <span className="grid size-7 shrink-0 place-items-center rounded-md bg-[color:var(--surface-raised)] font-display text-[11px] text-[color:var(--slate-light)]">{i + 1}</span>
+              <input type="color" value={c.color} onChange={(e) => updateLocally(i, { color: e.target.value })} className="h-8 w-10 cursor-pointer rounded" aria-label={`Cor da coluna ${c.label}`} />
+              <input className="input-field" value={c.label} onChange={(e) => updateLocally(i, { label: e.target.value })} aria-label={`Nome da coluna ${c.label}`} />
+              <div className="flex shrink-0 items-center gap-1">
+                <div className="flex flex-col gap-0.5">
+                  <button
+                    onClick={() => move(i, -1)}
+                    disabled={i === 0}
+                    aria-label={`Mover ${c.label} para a esquerda`}
+                    className="tap grid size-6 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:border-[color:var(--gold-accent)] hover:text-[color:var(--gold-accent)] disabled:opacity-25"
+                  >
+                    <ChevronUp className="size-3.5" />
+                  </button>
+                  <button
+                    onClick={() => move(i, 1)}
+                    disabled={i === localColumns.length - 1}
+                    aria-label={`Mover ${c.label} para a direita`}
+                    className="tap grid size-6 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:border-[color:var(--gold-accent)] hover:text-[color:var(--gold-accent)] disabled:opacity-25"
+                  >
+                    <ChevronDown className="size-3.5" />
+                  </button>
+                </div>
+                {!isSys ? (
+                  <button
+                    onClick={() => removeColumn(i)}
+                    title="Excluir coluna personalizada"
+                    aria-label={`Excluir coluna ${c.label}`}
+                    className="grid size-8 place-items-center rounded border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                ) : (
+                  <span className="grid size-8 place-items-center rounded border border-transparent text-[10px] text-[color:var(--slate-light)]" title="Coluna do sistema (não pode ser excluída)">
+                    —
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <p className="mt-3 text-xs text-[color:var(--slate-light)]">A ordem acima é a ordem das colunas no funil (da esquerda para a direita). Colunas do sistema não podem ser removidas.</p>
-      <div className="mt-4 flex justify-between gap-2">
-        <button className="btn-ghost" onClick={reset}>Restaurar ordem padrão</button>
-        <button className="btn-gold" onClick={onClose}>Fechar</button>
-      </div>
     </Modal>
   );
 }
