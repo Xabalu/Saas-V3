@@ -41,14 +41,18 @@ const STATUS_DOC = ["Tabela Oficial V3", "Proposta em Análise", "Versão Prelim
 
 const DEFAULT_CODE = "PLANO 01";
 
-/** Remove scripts/handlers inline de um HTML colado/importado antes de renderizar. */
+/** Remove scripts/handlers inline e tags de documento global de um HTML colado/importado antes de renderizar. */
 function sanitizeHtml(html: string): string {
-  return html
+  if (!html) return "";
+  let cleaned = html
+    .replace(/<!DOCTYPE[^>]*>/gi, "")
+    .replace(/<\/?(html|head|body)[^>]*>/gi, "")
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
     .replace(/\son\w+\s*=\s*"[^"]*"/gi, "")
     .replace(/\son\w+\s*=\s*'[^']*'/gi, "")
     .replace(/javascript:/gi, "");
+  return cleaned.trim();
 }
 
 /** Substitui os tokens {{campo}} do HTML personalizado pelos dados do plano/cliente. */
@@ -210,27 +214,38 @@ function PropostasV3Page() {
             <div className="grid grid-cols-2 gap-3 stagger-children">
               {planos.map((p) => {
                 const active = p.code === planoCode;
+                const hasCustomHtml = p.useCustomHtml && p.customHtml?.trim();
                 return (
                   <button
                     key={p.code}
                     type="button"
                     onClick={() => setPlanoCode(p.code)}
-                    className={`hover-lift press group text-left rounded-lg border p-3 transition-all ${
+                    className={`hover-lift press group text-left rounded-lg border p-3 transition-all relative ${
                       active
                         ? "border-[color:var(--gold-accent)] bg-[color:var(--navy-deep)] shadow-[0_0_0_1px_var(--gold-accent)_inset,var(--shadow-gold)]"
                         : "border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/40 hover:border-[color:var(--border-glass)]"
                     }`}
                   >
-                    <div className={`inline-block rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest ${
-                      active
-                        ? "border-[color:var(--gold-accent)] text-[color:var(--gold-accent)]"
-                        : "border-[color:var(--border-card)] text-[color:var(--slate-light)]"
-                    }`}>{p.code}</div>
-                    {p.isDefault && <span className="ml-1.5 align-middle text-[9px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Padrão</span>}
+                    <div className="flex items-center justify-between gap-1">
+                      <div className={`inline-block rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest ${
+                        active
+                          ? "border-[color:var(--gold-accent)] text-[color:var(--gold-accent)]"
+                          : "border-[color:var(--border-card)] text-[color:var(--slate-light)]"
+                      }`}>{p.code}</div>
+                      {p.isDefault && <span className="text-[9px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Padrão</span>}
+                    </div>
+
                     <div className="mt-2 font-display text-[13px] font-bold leading-snug text-[color:var(--text-main)]">
                       {p.name} — {p.subtitle}
                     </div>
                     <div className="mt-1 text-[10px] text-[color:var(--slate-light)]">{p.tagline}</div>
+
+                    {hasCustomHtml && (
+                      <div className="mt-2 inline-flex items-center gap-1 rounded border border-[color:var(--success)]/40 bg-[color:var(--success)]/10 px-1.5 py-0.5 text-[9px] font-semibold text-[color:var(--success)]">
+                        <Code2 className="size-3" /> HTML Ativo
+                      </div>
+                    )}
+
                     <div className="mt-3 flex items-baseline gap-1">
                       <span className={`font-display text-base font-bold ${active ? "text-[color:var(--gold-accent)]" : "text-[color:var(--text-main)]"}`}>{brl(p.price)}</span>
                       <span className="text-[10px] text-[color:var(--slate-light)]">/mês</span>

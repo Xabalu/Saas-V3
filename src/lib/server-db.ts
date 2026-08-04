@@ -309,7 +309,20 @@ export const saveTemplateSlidesChunk = createServerFn({ method: "POST" })
 // ---------------------------------------------------------------------------
 // PLANOS COMERCIAIS
 // ---------------------------------------------------------------------------
+async function ensurePlanosColumns() {
+  const cols = [
+    'ALTER TABLE planos_comerciais ADD COLUMN custom_html TEXT',
+    'ALTER TABLE planos_comerciais ADD COLUMN html_file_name TEXT',
+    'ALTER TABLE planos_comerciais ADD COLUMN use_custom_html INTEGER DEFAULT 0',
+    'ALTER TABLE planos_comerciais ADD COLUMN doc TEXT',
+  ];
+  for (const sql of cols) {
+    try { await turso.execute(sql); } catch {}
+  }
+}
+
 export const getPlanosComerciais = createServerFn({ method: "GET" }).handler(async () => {
+  await ensurePlanosColumns();
   let rs = await turso.execute('SELECT * FROM planos_comerciais ORDER BY "order" ASC');
   if (rs.rows.length === 0) {
     for (const p of DEFAULT_PLANOS_V3) {
@@ -326,9 +339,10 @@ export const getPlanosComerciais = createServerFn({ method: "GET" }).handler(asy
 });
 
 export const createPlanoComercial = createServerFn({ method: "POST" })
-  .validator((data: Omit<PlanoComercial, "id">) => data)
+  .validator((data: Partial<PlanoComercial> & Omit<PlanoComercial, "id">) => data)
   .handler(async ({ data }) => {
-    const id = generateId();
+    await ensurePlanosColumns();
+    const id = data.id || generateId();
     const now = new Date().toISOString();
     await turso.execute({
       sql: `INSERT INTO planos_comerciais (id, owner_id, code, name, subtitle, variant, multi, tagline, price, setup, assessoria, combustivel_google, combustivel_meta, "order", is_default, custom_html, html_file_name, use_custom_html, doc, created_at, updated_at) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -340,6 +354,7 @@ export const createPlanoComercial = createServerFn({ method: "POST" })
 export const updatePlanoComercial = createServerFn({ method: "POST" })
   .validator((data: { id: string; patch: Partial<PlanoComercial> }) => data)
   .handler(async ({ data: { id, patch } }) => {
+    await ensurePlanosColumns();
     const sets: string[] = [];
     const args: unknown[] = [];
     if (patch.code !== undefined) { sets.push("code = ?"); args.push(patch.code); }
@@ -373,6 +388,7 @@ export const deletePlanoComercial = createServerFn({ method: "POST" })
 export const clearAndSeedPlanosComerciais = createServerFn({ method: "POST" })
   .validator((planos: Omit<PlanoComercial, "id">[]) => planos)
   .handler(async ({ data: planos }) => {
+    await ensurePlanosColumns();
     await turso.execute("DELETE FROM planos_comerciais WHERE owner_id = 'default-owner'");
     for (const p of planos) {
       const id = generateId();
