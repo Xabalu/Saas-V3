@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Plus, Trash2, Check, MonitorPlay, Play, Pencil, Search, Eye, FileUp, AlertCircle, Star } from "lucide-react";
 import { type Template, type Niche } from "@/lib/db";
+import { compressImageDataUrl } from "@/lib/image-utils";
 import { useTemplates, useTemplate, useNiches, useCreateTemplate, useUpdateTemplate, useDeleteTemplate } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
 
@@ -213,15 +214,29 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
           await updateTemplateMut.mutateAsync({ id: String(st.id!), patch: { isDefault: false } });
         }
       }
-      // Só reescreve os slides no banco quando realmente mudaram — evita
-      // reenviar megabytes de base64 a cada salvamento.
-      const { slides, ...meta } = t;
-      const patch: Partial<Template> = slidesDirty ? { ...meta, slides } : meta;
+      // Compressão das imagens antes de enviar para evitar Request Entity Too Large
+      let finalSlides = t.slides;
+      if (slidesDirty) {
+        setBusy({ done: 0, total: t.slides.length });
+        finalSlides = await Promise.all(
+          t.slides.map(async (s, idx) => {
+            if (!s.imageDataUrl) return s;
+            const compressed = await compressImageDataUrl(s.imageDataUrl, 1280, 0.75);
+            setBusy({ done: idx + 1, total: t.slides.length });
+            return { ...s, imageDataUrl: compressed };
+          })
+        );
+      }
+
+      const { slides: _unused, ...meta } = t;
+      const patch: Partial<Template> = slidesDirty ? { ...meta, slides: finalSlides } : meta;
       await updateTemplateMut.mutateAsync({ id: String(template.id!), patch });
       notify({ title: "Template salvo", tone: "success" });
       onClose();
     } catch (e: any) {
       notify({ title: "Erro ao salvar template", description: e?.message ?? "Tente novamente.", tone: "danger" });
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -258,15 +273,25 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
       const { parsePresentationFile } = await import("@/lib/parsers/pptx");
       const slides = await parsePresentationFile(file, (done, total) => setBusy({ done, total }));
       if (!slides.length) throw new Error("Nenhum slide encontrado no arquivo.");
+
+      // Comprime as imagens geradas na importação
+      const compressedSlides = await Promise.all(
+        slides.map(async (s) => {
+          if (!s.imageDataUrl) return s;
+          const compressed = await compressImageDataUrl(s.imageDataUrl, 1280, 0.75);
+          return { ...s, imageDataUrl: compressed };
+        })
+      );
+
       setSlidesDirty(true);
       const baseName = file.name.replace(/\.[^.]+$/, "").trim();
 
       setT((p) => ({
         ...p,
-        slides,
+        slides: compressedSlides,
         sourceFileName: file.name,
         name: !p.name.trim() || /^Novo Template (RN1|RN2)$/.test(p.name.trim()) ? baseName || p.name : p.name,
-        questionInsertAfterSlide: Math.min(p.questionInsertAfterSlide, slides.length),
+        questionInsertAfterSlide: Math.min(p.questionInsertAfterSlide, compressedSlides.length),
       }));
 
     } catch (e: any) {

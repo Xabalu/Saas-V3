@@ -261,18 +261,18 @@ body {
   animation: mv3-dot-pulse 2.4s var(--ease-in-out) infinite;
 }
 
-.route-transition { animation: mv3-fade-in var(--dur-slow) var(--ease-standard) both; }
-.animate-fade-in { animation: mv3-fade-in var(--dur-slow) var(--ease-standard) both; }
-.animate-fade-in-soft { animation: mv3-fade-in-soft var(--dur-slow) var(--ease-in-out) both; }
-.animate-scale-in { animation: mv3-scale-in var(--dur-base) var(--ease-standard) both; }
-.animate-slide-in-right { animation: mv3-slide-in-right var(--dur-slow) var(--ease-standard) both; }
-.animate-slide-in-left { animation: mv3-slide-in-left var(--dur-slow) var(--ease-standard) both; }
-.animate-bounce-in { animation: mv3-bounce-in var(--dur-slow) var(--ease-emphasized) both; }
-.animate-pulse-gold { animation: mv3-pulse-gold 2s var(--ease-in-out) infinite; }
-.animate-tab-in { animation: mv3-tab-in var(--dur-base) var(--ease-standard) both; }
+.route-transition { animation: mv3-fade-in var(--dur-slow) var(--ease-standard) both; will-change: transform, opacity; }
+.animate-fade-in { animation: mv3-fade-in var(--dur-slow) var(--ease-standard) both; will-change: transform, opacity; }
+.animate-fade-in-soft { animation: mv3-fade-in-soft var(--dur-slow) var(--ease-in-out) both; will-change: opacity; }
+.animate-scale-in { animation: mv3-scale-in var(--dur-base) var(--ease-standard) both; will-change: transform, opacity; }
+.animate-slide-in-right { animation: mv3-slide-in-right var(--dur-slow) var(--ease-standard) both; will-change: transform, opacity; }
+.animate-slide-in-left { animation: mv3-slide-in-left var(--dur-slow) var(--ease-standard) both; will-change: transform, opacity; }
+.animate-bounce-in { animation: mv3-bounce-in var(--dur-slow) var(--ease-emphasized) both; will-change: transform, opacity; }
+.animate-pulse-gold { animation: mv3-pulse-gold 2s var(--ease-in-out) infinite; will-change: box-shadow; }
+.animate-tab-in { animation: mv3-tab-in var(--dur-base) var(--ease-standard) both; will-change: transform, opacity, filter; }
 
-/* Stagger children entrances (usa tokens) */
-.stagger-children > * { animation: mv3-fade-in var(--dur-slow) var(--ease-standard) both; }
+/* Stagger children entrances (usa tokens com GPU compositing) */
+.stagger-children > * { animation: mv3-fade-in var(--dur-slow) var(--ease-standard) both; will-change: transform, opacity; }
 .stagger-children > *:nth-child(1) { animation-delay: calc(var(--stagger-base) + 0 * var(--stagger-step)); }
 .stagger-children > *:nth-child(2) { animation-delay: calc(var(--stagger-base) + 1 * var(--stagger-step)); }
 .stagger-children > *:nth-child(3) { animation-delay: calc(var(--stagger-base) + 2 * var(--stagger-step)); }

@@ -52,6 +52,8 @@ export function useClients() {
     queryKey: queryKeys.clients,
     queryFn: () => getClients(),
     initialData: [],
+    staleTime: 30_000,
+    gcTime: 300_000,
   });
 }
 
@@ -60,6 +62,8 @@ export function useClient(id: string | undefined) {
     queryKey: queryKeys.client(id ?? ""),
     queryFn: () => (id ? getClient({ data: id }) : null),
     enabled: !!id,
+    staleTime: 30_000,
+    gcTime: 300_000,
   });
 }
 
@@ -96,6 +100,8 @@ export function useNiches() {
     queryKey: queryKeys.niches,
     queryFn: () => getNiches(),
     initialData: [],
+    staleTime: 30_000,
+    gcTime: 300_000,
   });
 }
 
@@ -131,6 +137,8 @@ export function usePipelineColumns() {
     queryKey: queryKeys.pipelineColumns,
     queryFn: () => getPipelineColumns(),
     initialData: [],
+    staleTime: 30_000,
+    gcTime: 300_000,
   });
 }
 
@@ -150,6 +158,8 @@ export function useTemplates() {
     queryKey: queryKeys.templates,
     queryFn: () => getTemplates(),
     initialData: [],
+    staleTime: 30_000,
+    gcTime: 300_000,
   });
 }
 
@@ -158,6 +168,8 @@ export function useTemplate(id: string | undefined) {
     queryKey: queryKeys.template(id ?? ""),
     queryFn: () => (id ? getTemplate({ data: id }) : null),
     enabled: !!id,
+    staleTime: 30_000,
+    gcTime: 300_000,
   });
 }
 
@@ -193,6 +205,8 @@ export function usePlanosComerciais() {
     queryKey: queryKeys.planosComerciais,
     queryFn: () => getPlanosComerciais(),
     initialData: [],
+    staleTime: 30_000,
+    gcTime: 300_000,
   });
 }
 
