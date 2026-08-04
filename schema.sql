@@ -692,5 +692,21 @@ create trigger on_auth_user_created_workspace
   for each row execute function public.handle_new_user_workspace();
 
 -- =====================================================================
+-- MIGRAÇÃO DE COLUNAS — PLANOS COMERCIAIS
+-- =====================================================================
+
+-- 1. Se estiver utilizando Turso / SQLite (banco principal do aplicativo):
+ALTER TABLE planos_comerciais ADD COLUMN custom_html TEXT;
+ALTER TABLE planos_comerciais ADD COLUMN html_file_name TEXT;
+ALTER TABLE planos_comerciais ADD COLUMN use_custom_html INTEGER DEFAULT 0;
+ALTER TABLE planos_comerciais ADD COLUMN doc TEXT;
+
+-- 2. Se estiver utilizando PostgreSQL / Supabase:
+ALTER TABLE public.planos_comerciais ADD COLUMN IF NOT EXISTS custom_html text;
+ALTER TABLE public.planos_comerciais ADD COLUMN IF NOT EXISTS html_file_name text;
+ALTER TABLE public.planos_comerciais ADD COLUMN IF NOT EXISTS use_custom_html boolean default false;
+ALTER TABLE public.planos_comerciais ADD COLUMN IF NOT EXISTS doc jsonb;
+
+-- =====================================================================
 -- FIM DO ESQUEMA
 -- =====================================================================
