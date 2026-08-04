@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Printer, RotateCcw, Settings2, FileText, User2, Calendar, ShieldCheck, ClipboardList, Plus, Trash2, Star, X, Check, RefreshCw, ArrowUp, ArrowDown, Copy, Code2, Upload, Eraser } from "lucide-react";
 import { z } from "zod";
@@ -61,23 +61,41 @@ function applyTokens(
   ctx: { plano: PlanoComercial; cliente: string; data: string; nivel: string; status: string }
 ): string {
   const { plano: p } = ctx;
+  const verbaTotal = p.combustivelGoogle + p.combustivelMeta;
   const map: Record<string, string> = {
+    // Cliente
     cliente: ctx.cliente || "—",
+    nome_cliente: ctx.cliente || "—",
+    empresa: ctx.cliente || "—",
+    // Data & Nível
     data: ctx.data,
+    data_emissao: ctx.data,
     nivel: ctx.nivel,
+    nivel_acesso: ctx.nivel,
     status: ctx.status,
+    status_doc: ctx.status,
+    // Plano
     codigo: p.code,
+    plano_codigo: p.code,
     nome: p.name,
+    plano_nome: p.name,
     subtitulo: p.subtitle,
     tagline: p.tagline,
-    plataforma: p.variant,
+    plataforma: p.variant === "google" ? "Google Ads" : p.variant === "meta" ? "Meta Ads" : "Google + Meta",
     multi: p.multi ? "Sim" : "Não",
+    // Valores
     mensalidade: brl(p.price),
+    preco: brl(p.price),
+    valor_mensal: brl(p.price),
     setup: brl(p.setup),
+    taxa_setup: brl(p.setup),
     assessoria: brl(p.assessoria),
     verbaGoogle: brl(p.combustivelGoogle),
+    verba_google: brl(p.combustivelGoogle),
     verbaMeta: brl(p.combustivelMeta),
-    verbaTotal: brl(p.combustivelGoogle + p.combustivelMeta),
+    verba_meta: brl(p.combustivelMeta),
+    verbaTotal: brl(verbaTotal),
+    verba_total: brl(verbaTotal),
   };
   return html.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in map ? map[k] : m));
 }
@@ -85,7 +103,69 @@ function applyTokens(
 export const HTML_TOKENS = [
   "cliente", "data", "nivel", "status", "codigo", "nome", "subtitulo", "tagline",
   "plataforma", "multi", "mensalidade", "setup", "assessoria", "verbaGoogle", "verbaMeta", "verbaTotal",
+  "empresa", "preco", "taxa_setup", "verba_total",
 ];
+
+/** Iframe isolado (srcDoc) para renderizar HTML customizado sem vazar CSS para a interface. */
+function CustomHtmlIframe({ html, className = "" }: { html: string; className?: string }) {
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  const fullDoc = useMemo(() => {
+    return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #0f172a;
+      box-sizing: border-box;
+    }
+  </style>
+</head>
+<body>
+  ${html}
+</body>
+</html>`;
+  }, [html]);
+
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+
+    const adjustHeight = () => {
+      try {
+        if (iframe.contentWindow && iframe.contentDocument?.body) {
+          const height = Math.max(
+            iframe.contentDocument.body.scrollHeight,
+            iframe.contentDocument.documentElement.scrollHeight,
+            1122
+          );
+          iframe.style.height = `${height}px`;
+        }
+      } catch {}
+    };
+
+    iframe.addEventListener("load", adjustHeight);
+    const timer = setTimeout(adjustHeight, 250);
+    return () => {
+      iframe.removeEventListener("load", adjustHeight);
+      clearTimeout(timer);
+    };
+  }, [fullDoc]);
+
+  return (
+    <iframe
+      ref={iframeRef}
+      srcDoc={fullDoc}
+      title="Preview da Proposta HTML"
+      className={`w-[210mm] min-h-[297mm] mx-auto block rounded-lg border-0 bg-white shadow-lg transition-all ${className}`}
+      sandbox="allow-same-origin"
+    />
+  );
+}
 
 /* ============================================================
    PÁGINA
@@ -278,19 +358,16 @@ function PropostasV3Page() {
           <div className="a4-scroll overflow-x-auto">
             {plano ? (
               plano.useCustomHtml && plano.customHtml?.trim() ? (
-                <div
-                  className="a4-page a4-corporate animate-fade-in"
-                  dangerouslySetInnerHTML={{
-                    __html: sanitizeHtml(
-                      applyTokens(plano.customHtml, {
-                        plano,
-                        cliente: clientDisplay,
-                        data: new Date(dataEmissao + "T00:00:00").toLocaleDateString("pt-BR"),
-                        nivel: nivelAcesso,
-                        status: statusDoc,
-                      })
-                    ),
-                  }}
+                <CustomHtmlIframe
+                  html={sanitizeHtml(
+                    applyTokens(plano.customHtml, {
+                      plano,
+                      cliente: clientDisplay,
+                      data: new Date(dataEmissao + "T00:00:00").toLocaleDateString("pt-BR"),
+                      nivel: nivelAcesso,
+                      status: statusDoc,
+                    })
+                  )}
                 />
               ) : (
                 <PlanSheet
@@ -357,11 +434,13 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
 
   const addPlan = async () => {
     const order = planos.length ? Math.max(...planos.map((p) => p.order)) + 1 : 0;
-    const newPlanPayload = {
+    const id = crypto.randomUUID();
+    const newPlanPayload: PlanoComercial = {
+      id,
       code: `PLANO ${String(order + 1).padStart(2, "0")}`,
       name: "Novo Plano V3",
       subtitle: "Unidade Individual",
-      variant: "absoluto" as const,
+      variant: "absoluto",
       multi: false,
       tagline: "Google + Meta",
       price: 0,
@@ -372,10 +451,9 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
       order,
       isDefault: false,
     };
-    const newId = await createPlanoMut.mutateAsync(newPlanPayload as PlanoComercial);
-    const newPlan = { ...newPlanPayload, id: String(newId) } as PlanoComercial;
-    startEdit(newPlan);
-    notify({ title: "Novo plano criado", description: newPlan.code, tone: "success" });
+    await createPlanoMut.mutateAsync(newPlanPayload);
+    startEdit(newPlanPayload);
+    notify({ title: "Novo plano criado", description: newPlanPayload.code, tone: "success" });
   };
 
   const duplicatePlan = async (p: PlanoComercial) => {
@@ -657,19 +735,17 @@ function PlanSheetEditor({
         {/* Folha */}
         <div className="a4-scroll min-w-0 flex-1 overflow-auto bg-[color:var(--navy-deep)] p-6">
           {draft.useCustomHtml && draft.customHtml?.trim() ? (
-            <div
-              className="a4-page a4-corporate animate-fade-in"
-              dangerouslySetInnerHTML={{
-                __html: sanitizeHtml(
-                  applyTokens(draft.customHtml, {
-                    plano: draft,
-                    cliente: "{{cliente}}",
-                    data: new Date().toLocaleDateString("pt-BR"),
-                    nivel: NIVEIS_ACESSO[0],
-                    status: STATUS_DOC[0],
-                  })
-                ),
-              }}
+            <CustomHtmlIframe
+              key={draft.customHtml}
+              html={sanitizeHtml(
+                applyTokens(draft.customHtml, {
+                  plano: draft,
+                  cliente: "{{cliente}}",
+                  data: new Date().toLocaleDateString("pt-BR"),
+                  nivel: NIVEIS_ACESSO[0],
+                  status: STATUS_DOC[0],
+                })
+              )}
             />
           ) : (
             <PlanSheet
