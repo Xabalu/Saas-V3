@@ -20,20 +20,21 @@ O sistema substitui automaticamente os tokens envolvidos em chaves duplas `{{tok
 | | `{{tagline}}` | `{{foco}}`, `{{foco_estrategico}}`, `{{foco-estrategico}}` | Foco Estratégico do plano |
 | | `{{plataforma}}` | `{{variante}}` | Plataformas de anúncios (*Google Ads*, *Meta Ads* ou *Google + Meta*) |
 | | `{{multi}}` | `{{multiunidade}}` | Ativação multicanal (*Sim* ou *Não*) |
-| **Valores Financeiros (Formatação R$)** | `{{mensalidade}}` | `{{preco}}`, `{{valor_mensal}}`, `{{total_mensal}}`, `{{mesa_corrente}}`, `{{investimento_total}}` | Mensalidade / Preço da Assessoria (ex: *R$ 2.500,00*) |
-| | `{{setup}}` | `{{taxa_setup}}`, `{{taxa-setup}}` | Taxa única de Setup Estrutural (ex: *R$ 1.500,00*) |
-| | `{{assessoria}}` | | Valor nominal da Assessoria em R$ (ex: *R$ 2.500,00*) |
-| | `{{verbaGoogle}}` | `{{verba_google}}`, `{{combustivel_google}}` | Verba recomendada Google Ads (ex: *R$ 1.000,00*) |
-| | `{{verbaMeta}}` | `{{verba_meta}}`, `{{combustivel_meta}}` | Verba recomendada Meta Ads (ex: *R$ 1.500,00*) |
-| | `{{verbaTotal}}` | `{{verba_total}}`, `{{combustivel_total}}`, `{{verba}}` | Soma das verbas de mídia (ex: *R$ 2.500,00*) |
+| **Valores Financeiros (Formatação R$)** | `{{assessoria}}` | | Valor mensal da Assessoria Continuada V3 (ex: *R$ 1.867,00*) |
+| | `{{verbaGoogle}}` | `{{verba_google}}`, `{{combustivel_google}}` | Verba recomendada Google Ads (ex: *R$ 800,00*) |
+| | `{{verbaMeta}}` | `{{verba_meta}}`, `{{combustivel_meta}}` | Verba recomendada Meta Ads (ex: *R$ 800,00*) |
+| | `{{verbaTotal}}` | `{{verba_total}}`, `{{combustivel_total}}`, `{{verba}}` | Combustível Operacional Total (Verba Google + Verba Meta) (ex: *R$ 1.600,00*) |
+| | `{{mensalidade}}` | `{{preco}}`, `{{valor_mensal}}`, `{{total_mensal}}`, `{{mesa_corrente}}`, `{{investimento_total}}` | Mesa Corrente Mínima (Soma calculada: Assessoria + Verba Total) (ex: *R$ 3.467,00*) |
+| | `{{setup}}` | `{{taxa_setup}}`, `{{taxa-setup}}` | Taxa única de Setup Estrutural (ex: *R$ 2.500,00*) |
 
 ---
 
 ## DIRETRIZES DE DESIGN E REQUISITOS OBRIGATÓRIOS DO OUTPUT
 
 1. **Fidelidade Visual Folha A4 Retrato:** Manter a estrutura de página única (PDF A4), tipografia proporcional, bordas limpas e paleta de cores institucional premium.
-2. **Uso Restrito de Tokens:** Não inventar nomes de tokens fora da tabela acima. Se precisar exibir o nome do cliente, use `{{cliente}}`. Se precisar exibir a mensalidade, use `{{mensalidade}}`. Para o título do plano, use `{{nome}}`.
-3. **Restrição de Saída:** Ao receber o **Código do Plano** (ex: 01, 02, 10, 11, 20 ou 21), mapear os dados da base de planos correspondente, resolver os textos descritivos das linhas de entrega e retornar o bloco HTML/CSS completo dentro de um único code block markdown.
+2. **Uso Restrito de Tokens:** Não inventar nomes de tokens fora da tabela acima. Se precisar exibir o nome do cliente, use `{{cliente}}`. Se precisar exibir a mensalidade, use `{{mensalidade}}`. Para a assessoria, use `{{assessoria}}`. Para as verbas, use `{{verbaTotal}}`, `{{verbaGoogle}}` ou `{{verbaMeta}}`.
+3. **Mesa Corrente Mínima Total:** A Mesa Corrente Mínima (`{{mensalidade}}`) representa rigorosamente a soma de `Assessoria Continuada V3` (`{{assessoria}}`) + `Combustível Operacional` (`{{verbaTotal}}`).
+4. **Restrição de Saída:** Ao receber o **Código do Plano** (ex: 01, 02, 10, 11, 20 ou 21), mapear os dados da base de planos correspondente, resolver os textos descritivos das linhas de entrega e retornar o bloco HTML/CSS completo dentro de um único code block markdown.
 
 ---
 
@@ -45,7 +46,7 @@ O sistema substitui automaticamente os tokens envolvidos em chaves duplas `{{tok
 
 **Regra de Resolução dos Tokens no SaaS:**
 - Nome do cliente, datas (reunião/emissão/validade), nível de acesso, subtítulo, foco estratégico e valores financeiros são resolvidos dinamicamente pelo SaaS através dos tokens:
-  `{{cliente}} · {{data}} · {{nivel}} · {{status}} · {{codigo}} · {{nome}} · {{subtitulo}} · {{tagline}} · {{plataforma}} · {{multi}} · {{setup}} · {{mensalidade}} · {{verbaGoogle}} · {{verbaMeta}} · {{verbaTotal}}`
+  `{{cliente}} · {{data}} · {{nivel}} · {{status}} · {{codigo}} · {{nome}} · {{subtitulo}} · {{tagline}} · {{plataforma}} · {{multi}} · {{setup}} · {{assessoria}} · {{verbaTotal}} · {{mensalidade}}`
 
 ---
 
@@ -132,7 +133,7 @@ O sistema substitui automaticamente os tokens envolvidos em chaves duplas `{{tok
 
     <div class="roi-box">
         <div class="roi-title">MESA DE CÁLCULO DE VIABILIDADE (RETORNO MATEMÁTICO & LTV)</div>
-        <div class="roi-subtitle">Para colocar toda a estrutura comercial do Método V3 em operação, o investimento mensal recorrente total consolidado é de <strong>{{mensalidade}}</strong> (Assessoria Técnica + Verba de Anúncios).</div>
+        <div class="roi-subtitle">Para colocar toda a estrutura comercial do Método V3 em operação, a Mesa Corrente Mínima mensal recorrente total consolidada é de <strong>{{mensalidade}}</strong> (Assessoria Continuada: {{assessoria}} + Verba de Anúncios: {{verbaTotal}}).</div>
         <table class="roi-table-fields">
             <tr><td><strong>Ticket Médio da Sua Solução:</strong></td><td>R$ <div class="line-field"></div></td></tr>
             <tr><td><strong>Meta de Vendas para Ponto de Equilíbrio (Breakeven):</strong></td><td><div class="line-field"></div> Vendas / mês</td></tr>

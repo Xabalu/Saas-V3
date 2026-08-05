@@ -82,10 +82,11 @@ function applyTokens(
 ): string {
   if (!html) return "";
   const { plano: p } = ctx;
-  const verbaTotal = (Number(p.combustivelGoogle) || 0) + (Number(p.combustivelMeta) || 0);
-  const mensalidadeCalculada = (Number(p.price) || 0) > 0 
-    ? Number(p.price) 
-    : (Number(p.assessoria) || 0) + verbaTotal;
+  const cGoogle = p.variant === "meta" ? 0 : (Number(p.combustivelGoogle) || 0);
+  const cMeta = p.variant === "google" ? 0 : (Number(p.combustivelMeta) || 0);
+  const verbaTotal = cGoogle + cMeta;
+  const assessoria = Number(p.assessoria) || 0;
+  const mensalidadeCalculada = assessoria + verbaTotal;
 
   const rawMap: Record<string, string> = {
     // Cliente / Empresa
@@ -131,15 +132,15 @@ function applyTokens(
     setup: brl(p.setup),
     taxa_setup: brl(p.setup),
     "taxa-setup": brl(p.setup),
-    assessoria: brl(p.assessoria),
-    verbaGoogle: brl(p.combustivelGoogle),
-    verba_google: brl(p.combustivelGoogle),
-    "verba-google": brl(p.combustivelGoogle),
-    combustivel_google: brl(p.combustivelGoogle),
-    verbaMeta: brl(p.combustivelMeta),
-    verba_meta: brl(p.combustivelMeta),
-    "verba-meta": brl(p.combustivelMeta),
-    combustivel_meta: brl(p.combustivelMeta),
+    assessoria: brl(assessoria),
+    verbaGoogle: brl(cGoogle),
+    verba_google: brl(cGoogle),
+    "verba-google": brl(cGoogle),
+    combustivel_google: brl(cGoogle),
+    verbaMeta: brl(cMeta),
+    verba_meta: brl(cMeta),
+    "verba-meta": brl(cMeta),
+    combustivel_meta: brl(cMeta),
     verbaTotal: brl(verbaTotal),
     verba_total: brl(verbaTotal),
     "verba-total": brl(verbaTotal),
@@ -964,27 +965,44 @@ function PlanSheetEditor({
                 <PlanField label="Nome"><input className="input-field" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></PlanField>
                 <PlanField label="Subtítulo"><input className="input-field" value={draft.subtitle} onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} /></PlanField>
                 <PlanField label="Plataforma">
-                  <select className="input-field" value={draft.variant} onChange={(e) => setDraft({ ...draft, variant: e.target.value as PlanoVariant })}>
+                  <select
+                    className="input-field"
+                    value={draft.variant}
+                    onChange={(e) => {
+                      const variant = e.target.value as PlanoVariant;
+                      const combustivelGoogle = variant === "meta" ? 0 : (Number(draft.combustivelGoogle) || 0);
+                      const combustivelMeta = variant === "google" ? 0 : (Number(draft.combustivelMeta) || 0);
+                      const totalVerba = combustivelGoogle + combustivelMeta;
+                      const price = (Number(draft.assessoria) || 0) + totalVerba;
+                      const currentDoc = resolveDoc(draft);
+                      const rows = [...currentDoc.rows];
+                      if (rows.length >= 4) {
+                        rows[2] = { ...rows[2], valor: totalVerba };
+                        rows[3] = { ...rows[3], valor: price };
+                      }
+                      setDraft({
+                        ...draft,
+                        variant,
+                        combustivelGoogle,
+                        combustivelMeta,
+                        price,
+                        doc: { ...currentDoc, rows }
+                      });
+                    }}
+                  >
                     {VARIANTS.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
                   </select>
                 </PlanField>
                 <PlanField label="Tagline"><input className="input-field" value={draft.tagline} onChange={(e) => setDraft({ ...draft, tagline: e.target.value })} /></PlanField>
                 <div className="grid grid-cols-2 gap-2">
-                  <PlanField label="Mensalidade Total (R$)">
+                  <PlanField label="Mesa Corrente Total (R$)">
                     <input
                       type="number"
-                      min={0}
-                      className="input-field font-bold text-[color:var(--gold-accent)]"
-                      value={draft.price}
-                      onChange={(e) => {
-                        const price = Math.max(0, Number(e.target.value) || 0);
-                        const currentDoc = resolveDoc(draft);
-                        const rows = [...currentDoc.rows];
-                        if (rows.length >= 4) {
-                          rows[3] = { ...rows[3], valor: price };
-                        }
-                        setDraft({ ...draft, price, doc: { ...currentDoc, rows } });
-                      }}
+                      readOnly
+                      disabled
+                      className="input-field font-bold text-[color:var(--gold-accent)] bg-slate-900/60 cursor-not-allowed opacity-90 border-amber-500/30"
+                      value={(Number(draft.assessoria) || 0) + (draft.variant === "meta" ? 0 : (Number(draft.combustivelGoogle) || 0)) + (draft.variant === "google" ? 0 : (Number(draft.combustivelMeta) || 0))}
+                      title="Mesa Corrente Mínima: Soma automática de Assessoria + Verbas de Tráfego"
                     />
                   </PlanField>
                   <PlanField label="Setup (R$)">
@@ -1012,7 +1030,9 @@ function PlanSheetEditor({
                       value={draft.assessoria}
                       onChange={(e) => {
                         const assessoria = Math.max(0, Number(e.target.value) || 0);
-                        const totalVerba = (Number(draft.combustivelGoogle) || 0) + (Number(draft.combustivelMeta) || 0);
+                        const combustivelGoogle = draft.variant === "meta" ? 0 : (Number(draft.combustivelGoogle) || 0);
+                        const combustivelMeta = draft.variant === "google" ? 0 : (Number(draft.combustivelMeta) || 0);
+                        const totalVerba = combustivelGoogle + combustivelMeta;
                         const price = assessoria + totalVerba;
                         const currentDoc = resolveDoc(draft);
                         const rows = [...currentDoc.rows];
@@ -1024,46 +1044,52 @@ function PlanSheetEditor({
                       }}
                     />
                   </PlanField>
-                  <PlanField label="Verba Google (R$)">
-                    <input
-                      type="number"
-                      min={0}
-                      className="input-field"
-                      value={draft.combustivelGoogle}
-                      onChange={(e) => {
-                        const combustivelGoogle = Math.max(0, Number(e.target.value) || 0);
-                        const totalVerba = combustivelGoogle + (Number(draft.combustivelMeta) || 0);
-                        const price = (Number(draft.assessoria) || 0) + totalVerba;
-                        const currentDoc = resolveDoc(draft);
-                        const rows = [...currentDoc.rows];
-                        if (rows.length >= 4) {
-                          rows[2] = { ...rows[2], valor: totalVerba };
-                          rows[3] = { ...rows[3], valor: price };
-                        }
-                        setDraft({ ...draft, combustivelGoogle, price, doc: { ...currentDoc, rows } });
-                      }}
-                    />
-                  </PlanField>
-                  <PlanField label="Verba Meta (R$)">
-                    <input
-                      type="number"
-                      min={0}
-                      className="input-field"
-                      value={draft.combustivelMeta}
-                      onChange={(e) => {
-                        const combustivelMeta = Math.max(0, Number(e.target.value) || 0);
-                        const totalVerba = (Number(draft.combustivelGoogle) || 0) + combustivelMeta;
-                        const price = (Number(draft.assessoria) || 0) + totalVerba;
-                        const currentDoc = resolveDoc(draft);
-                        const rows = [...currentDoc.rows];
-                        if (rows.length >= 4) {
-                          rows[2] = { ...rows[2], valor: totalVerba };
-                          rows[3] = { ...rows[3], valor: price };
-                        }
-                        setDraft({ ...draft, combustivelMeta, price, doc: { ...currentDoc, rows } });
-                      }}
-                    />
-                  </PlanField>
+                  {draft.variant !== "meta" && (
+                    <PlanField label="Verba Google (R$)">
+                      <input
+                        type="number"
+                        min={0}
+                        className="input-field"
+                        value={draft.combustivelGoogle}
+                        onChange={(e) => {
+                          const combustivelGoogle = Math.max(0, Number(e.target.value) || 0);
+                          const combustivelMeta = draft.variant === "google" ? 0 : (Number(draft.combustivelMeta) || 0);
+                          const totalVerba = combustivelGoogle + combustivelMeta;
+                          const price = (Number(draft.assessoria) || 0) + totalVerba;
+                          const currentDoc = resolveDoc(draft);
+                          const rows = [...currentDoc.rows];
+                          if (rows.length >= 4) {
+                            rows[2] = { ...rows[2], valor: totalVerba };
+                            rows[3] = { ...rows[3], valor: price };
+                          }
+                          setDraft({ ...draft, combustivelGoogle, price, doc: { ...currentDoc, rows } });
+                        }}
+                      />
+                    </PlanField>
+                  )}
+                  {draft.variant !== "google" && (
+                    <PlanField label="Verba Meta (R$)">
+                      <input
+                        type="number"
+                        min={0}
+                        className="input-field"
+                        value={draft.combustivelMeta}
+                        onChange={(e) => {
+                          const combustivelMeta = Math.max(0, Number(e.target.value) || 0);
+                          const combustivelGoogle = draft.variant === "meta" ? 0 : (Number(draft.combustivelGoogle) || 0);
+                          const totalVerba = combustivelGoogle + combustivelMeta;
+                          const price = (Number(draft.assessoria) || 0) + totalVerba;
+                          const currentDoc = resolveDoc(draft);
+                          const rows = [...currentDoc.rows];
+                          if (rows.length >= 4) {
+                            rows[2] = { ...rows[2], valor: totalVerba };
+                            rows[3] = { ...rows[3], valor: price };
+                          }
+                          setDraft({ ...draft, combustivelMeta, price, doc: { ...currentDoc, rows } });
+                        }}
+                      />
+                    </PlanField>
+                  )}
                 </div>
                 <label className="flex items-center gap-2 text-xs">
                   <input type="checkbox" className="size-4 accent-[color:var(--gold-accent)]" checked={!!draft.multi} onChange={(e) => setDraft({ ...draft, multi: e.target.checked })} />
