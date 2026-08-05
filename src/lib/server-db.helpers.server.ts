@@ -18,7 +18,19 @@ export function generateId(): string {
   return crypto.randomUUID();
 }
 
+export function safeJsonParse<T>(jsonStr: unknown, fallback: T): T {
+  if (!jsonStr || typeof jsonStr !== "string") return fallback;
+  try {
+    return JSON.parse(jsonStr) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 export function rowToClient(r: Record<string, unknown>): Client {
+  const rawNiche = r.niche_id ? String(r.niche_id) : undefined;
+  const cleanNicheId = rawNiche && rawNiche !== "null" && rawNiche !== "undefined" ? rawNiche : undefined;
+
   return {
     id: r.id != null ? String(r.id) : undefined,
     name: String(r.name ?? ""),
@@ -29,7 +41,7 @@ export function rowToClient(r: Record<string, unknown>): Client {
     city: r.city ? String(r.city) : undefined,
     uf: r.uf ? String(r.uf) : undefined,
     stage: (r.stage as StageKey) || "lead",
-    nicheId: r.niche_id ? String(r.niche_id) : undefined,
+    nicheId: cleanNicheId,
     estimatedValue: r.estimated_value ? Number(r.estimated_value) : undefined,
     proposalValue: r.proposal_value ? Number(r.proposal_value) : undefined,
     closedValue: r.closed_value ? Number(r.closed_value) : undefined,
@@ -42,7 +54,7 @@ export function rowToClient(r: Record<string, unknown>): Client {
     responsible: r.responsible ? String(r.responsible) : undefined,
     reason: r.reason ? String(r.reason) : undefined,
     order: Number(r.order ?? 0),
-    history: r.history ? JSON.parse(String(r.history)) : [],
+    history: safeJsonParse(r.history, []),
     createdAt: new Date(String(r.created_at)).getTime(),
     updatedAt: new Date(String(r.updated_at)).getTime(),
   };
@@ -56,7 +68,7 @@ export function rowToNiche(r: Record<string, unknown>): Niche {
     description: r.description ? String(r.description) : undefined,
     rawMarkdown: r.raw_markdown ? String(r.raw_markdown) : undefined,
     systemInstructions: r.system_instructions ? String(r.system_instructions) : undefined,
-    questions: r.questions ? JSON.parse(String(r.questions)) : [],
+    questions: safeJsonParse(r.questions, []),
     createdAt: new Date(String(r.created_at)).getTime(),
     updatedAt: r.updated_at ? new Date(String(r.updated_at)).getTime() : undefined,
   };
@@ -116,7 +128,7 @@ export function rowToPlanoComercial(r: Record<string, unknown>): PlanoComercial 
     customHtml: r.custom_html ? String(r.custom_html) : undefined,
     htmlFileName: r.html_file_name ? String(r.html_file_name) : undefined,
     useCustomHtml: r.use_custom_html === 1 || r.use_custom_html === true,
-    doc: r.doc ? JSON.parse(String(r.doc)) : undefined,
+    doc: safeJsonParse(r.doc, undefined),
   };
 }
 

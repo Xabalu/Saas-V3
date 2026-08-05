@@ -88,11 +88,21 @@ function ProgressoPage() {
   const [overStage, setOverStage] = useState<string | null>(null);
   const [landedId, setLandedId] = useState<string | null>(null);
   const [upsellTarget, setUpsellTarget] = useState<Client | null>(null);
+  const landedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (landedTimerRef.current !== null) {
+        window.clearTimeout(landedTimerRef.current);
+      }
+    };
+  }, []);
 
   const grouped = useMemo(() => {
     const map = new Map<string, Client[]>();
     for (const col of columns) map.set(col.key, []);
-    for (const c of clients.sort((a, b) => a.order - b.order)) {
+    const sorted = [...clients].sort((a, b) => a.order - b.order);
+    for (const c of sorted) {
       if (map.has(c.stage)) map.get(c.stage)!.push(c);
     }
     return map;
@@ -105,16 +115,24 @@ function ProgressoPage() {
     if (!reqs) return false;
     return reqs.some((r) => {
       const v = client[r.field];
-      return v === undefined || v === null || v === "" || (r.type === "number" && !v);
+      if (r.type === "number") {
+        return v === undefined || v === null || v === "" || Number.isNaN(v);
+      }
+      return v === undefined || v === null || v === "";
     });
   };
 
   const performMove = async (client: Client, toStage: StageKey | (string & {}), delta?: Record<string, string | number | boolean | null>) => {
     const patch: Partial<Client> = { stage: toStage as StageKey, updatedAt: Date.now(), ...(delta ?? {}) };
     const newEntry = { at: Date.now(), operator, action: "move", from: client.stage, to: toStage as StageKey, delta };
-    await updateClientMut.mutateAsync({ id: String(client.id!), patch, newHistory: [newEntry] });
-    setLandedId(client.id!);
-    window.setTimeout(() => setLandedId((cur) => (cur === client.id! ? null : cur)), 900);
+    try {
+      await updateClientMut.mutateAsync({ id: String(client.id!), patch, newHistory: [newEntry] });
+      setLandedId(client.id!);
+      if (landedTimerRef.current !== null) window.clearTimeout(landedTimerRef.current);
+      landedTimerRef.current = window.setTimeout(() => setLandedId((cur) => (cur === client.id! ? null : cur)), 900);
+    } catch (err: any) {
+      notify({ title: "Erro ao movimentar card", description: err?.message ?? "Falha no banco de dados.", tone: "danger" });
+    }
   };
 
   const onDragStart = (e: DragStartEvent) => {
@@ -160,8 +178,12 @@ function ProgressoPage() {
       tone: "danger",
     });
     if (!ok) return;
-    await deleteClientMut.mutateAsync(String(id));
-    notify({ title: "Cadastro excluído", description: target?.name, tone: "success" });
+    try {
+      await deleteClientMut.mutateAsync(String(id));
+      notify({ title: "Cadastro excluído", description: target?.name, tone: "success" });
+    } catch (err: any) {
+      notify({ title: "Erro ao excluir cadastro", description: err?.message ?? "Falha no banco de dados.", tone: "danger" });
+    }
   };
 
   const finishOneOff = async (client: Client) => {
@@ -173,8 +195,12 @@ function ProgressoPage() {
     });
     if (!ok) return;
     const due = Date.now() + UPSELL_SLA_DAYS * 86400000;
-    await performMove(client, "upsell", { upsellDueAt: due, lifecycleStage: "transactional_customer", revenueType: "transactional" });
-    notify({ title: "Oportunidade de upsell criada", description: `SLA até ${new Date(due).toLocaleDateString("pt-BR")}`, tone: "gold" });
+    try {
+      await performMove(client, "upsell", { upsellDueAt: due, lifecycleStage: "transactional_customer", revenueType: "transactional" });
+      notify({ title: "Oportunidade de upsell criada", description: `SLA até ${new Date(due).toLocaleDateString("pt-BR")}`, tone: "gold" });
+    } catch (err: any) {
+      notify({ title: "Erro ao concluir serviço", description: err?.message ?? "Falha no banco de dados.", tone: "danger" });
+    }
   };
 
   return (
@@ -597,10 +623,12 @@ function Modal({ title, subtitle, onClose, children, footer, wide }: { title: st
   );
 }
 
-function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { client: Client; toStage: StageKey; niches: any[]; onCancel: () => void; onSubmit: (delta: Record<string, string | number | boolean | null>) => void }) {
+function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { client: Client; toStage: StageKey; niches: any[]; onCancel: () => void; onSubmit: (delta: Record<string, string | number | boolean | null>) => void | Promise<void> }) {
+  const { confirm } = useDialogs();
   const reqs = REQUIREMENTS[toStage] ?? [];
   const [values, setValues] = useState<Record<string, any>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
 
   const stageLabels: Record<string, string> = {
     diagnostico: "Reunião de Diagnóstico",
@@ -610,26 +638,47 @@ function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { clie
     proposta_recusada: "Proposta Recusada",
   };
 
-  const validateAndSubmit = () => {
+  const confirmCancel = async () => {
+    if (Object.keys(values).length > 0) {
+      const ok = await confirm({
+        title: "Descartar alterações?",
+        description: "Você preencheu campos para esta movimentação. Se fechar agora, as informações inseridas serão perdidas.",
+        confirmLabel: "Descartar",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+    onCancel();
+  };
+
+  const validateAndSubmit = async () => {
+    if (submitting) return;
     const errs: Record<string, string> = {};
     for (const r of reqs) {
       const val = values[r.field as string] ?? client[r.field];
-      if (val === undefined || val === null || val === "" || (r.type === "number" && !val)) {
+      if (val === undefined || val === null || val === "" || (r.type === "number" && (val === undefined || val === null || val === "" || Number.isNaN(val)))) {
         errs[r.field as string] = `${r.label} é obrigatório.`;
       }
     }
     setErrors(errs);
     if (Object.keys(errs).length === 0) {
-      onSubmit(values);
+      setSubmitting(true);
+      try {
+        await onSubmit(values);
+      } finally {
+        setSubmitting(false);
+      }
     }
   };
 
   return (
-    <Modal title={`Complete os dados para mover: ${stageLabels[toStage] ?? toStage}`} onClose={onCancel} wide
+    <Modal title={`Complete os dados para mover: ${stageLabels[toStage] ?? toStage}`} onClose={confirmCancel} wide
       footer={
         <>
-          <button className="btn-ghost" onClick={onCancel}>Cancelar</button>
-          <button className="btn-gold" onClick={validateAndSubmit}>Confirmar movimentação</button>
+          <button className="btn-ghost" onClick={confirmCancel} disabled={submitting}>Cancelar</button>
+          <button className="btn-gold" onClick={validateAndSubmit} disabled={submitting}>
+            {submitting ? "Confirmando…" : "Confirmar movimentação"}
+          </button>
         </>
       }
     >
@@ -640,7 +689,7 @@ function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { clie
               {r.label} <span className="text-[color:var(--gold-accent)]">*</span>
             </label>
             {r.type === "niche" ? (
-              <select className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value ? Number(e.target.value) : "" })); setErrors((err) => ({ ...err, [r.field]: "" })); }}>
+              <select className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value })); setErrors((err) => ({ ...err, [r.field]: "" })); }}>
                 <option value="">Selecione…</option>
                 {niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
               </select>
@@ -901,7 +950,7 @@ function CurrencyInput({ value, onChange }: { value: number | undefined; onChang
         className="input-field pl-9 text-right tabular-nums"
         inputMode="numeric"
         placeholder="0,00"
-        value={value ? new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) : ""}
+        value={value !== undefined && value !== null ? new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) : ""}
         onChange={(e) => {
           const digits = e.target.value.replace(/\D/g, "");
           if (!digits) return onChange(undefined);
@@ -1122,6 +1171,7 @@ function RevenueTypeOption({ active, onClick, icon, title, description }: { acti
 function UpsellConvertModal({ client, onClose, onConfirm }: { client: Client; onClose: () => void; onConfirm: (mrr: number) => void | Promise<void> }) {
   const [mrr, setMrr] = useState<number | undefined>(client.closedValue ?? undefined);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   return (
     <Modal
       title="Converter upsell em contrato recorrente"
@@ -1129,15 +1179,21 @@ function UpsellConvertModal({ client, onClose, onConfirm }: { client: Client; on
       onClose={onClose}
       footer={
         <>
-          <button className="btn-ghost" onClick={onClose}>Cancelar</button>
+          <button className="btn-ghost" onClick={onClose} disabled={submitting}>Cancelar</button>
           <button
             className="btn-gold"
-            onClick={() => {
+            disabled={submitting}
+            onClick={async () => {
               if (!mrr) return setError("Informe o valor mensal do contrato.");
-              void onConfirm(mrr);
+              setSubmitting(true);
+              try {
+                await onConfirm(mrr);
+              } finally {
+                setSubmitting(false);
+              }
             }}
           >
-            Converter em MRR
+            {submitting ? "Converting..." : "Converter em MRR"}
           </button>
         </>
       }

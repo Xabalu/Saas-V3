@@ -26,6 +26,7 @@ function NichosPage() {
   const deleteNicheMut = useDeleteNiche();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Niche | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
 
   const filtered = niches.filter(
     (n) =>
@@ -36,6 +37,8 @@ function NichosPage() {
   );
 
   const addNiche = async () => {
+    if (isAdding) return;
+    setIsAdding(true);
     const now = Date.now();
     const draft: Omit<Niche, "id"> = {
       name: "Novo Nicho",
@@ -53,6 +56,24 @@ function NichosPage() {
       notify({ title: "Nicho criado", description: "Edite as informações e salve.", tone: "success" });
     } catch (err: any) {
       notify({ title: "Erro ao criar nicho", description: err?.message ?? "Falha na comunicação.", tone: "danger" });
+    } finally {
+      setIsAdding(false);
+    }
+  };
+
+  const handleDeleteNiche = async (n: Niche) => {
+    const ok = await confirm({
+      title: `Excluir o nicho "${n.name}"?`,
+      description: "As perguntas cadastradas nesse nicho serão removidas das apresentações. Esta ação não pode ser desfeita.",
+      confirmLabel: "Excluir nicho",
+      tone: "danger",
+    });
+    if (!ok) return;
+    try {
+      await deleteNicheMut.mutateAsync(String(n.id!));
+      notify({ title: "Nicho excluído", description: n.name, tone: "success" });
+    } catch (err: any) {
+      notify({ title: "Erro ao excluir nicho", description: err?.message ?? "Falha ao remover do banco.", tone: "danger" });
     }
   };
 
@@ -65,8 +86,8 @@ function NichosPage() {
             Gerencie e crie nichos estratégicos com extração automática de perguntas via Markdown para qualificações RN1/RN2.
           </p>
         </div>
-        <button onClick={addNiche} className="btn-gold inline-flex items-center gap-2">
-          <Plus className="size-4" /> Criar Novo Nicho
+        <button onClick={addNiche} disabled={isAdding} className="btn-gold inline-flex items-center gap-2 disabled:opacity-50">
+          <Plus className="size-4" /> {isAdding ? "Criando…" : "Criar Novo Nicho"}
         </button>
       </div>
 
@@ -82,22 +103,12 @@ function NichosPage() {
               <div className="grid size-10 place-items-center rounded-lg bg-[color:var(--info)]/15 text-[color:var(--info)]">
                 <BookOpen className="size-5" />
               </div>
-              <div className="flex gap-1 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+              <div className="flex gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
                 <button onClick={() => setEditing(n)} className="grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--info)] transition hover:bg-[color:var(--info)]/10" aria-label={`Editar ${n.name}`}>
                   <Pencil className="size-3.5" />
                 </button>
                 <button
-                  onClick={async () => {
-                    const ok = await confirm({
-                      title: `Excluir o nicho "${n.name}"?`,
-                      description: "As perguntas cadastradas nesse nicho serão removidas das apresentações. Esta ação não pode ser desfeita.",
-                      confirmLabel: "Excluir nicho",
-                      tone: "danger",
-                    });
-                    if (!ok) return;
-                    await deleteNicheMut.mutateAsync(String(n.id!));
-                    notify({ title: "Nicho excluído", description: n.name, tone: "success" });
-                  }}
+                  onClick={() => handleDeleteNiche(n)}
                   className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20"
                   aria-label={`Excluir ${n.name}`}
                 >
@@ -179,7 +190,7 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
     if (n.name.length > 100) e.push("O nome deve ter no máximo 100 caracteres.");
     if (!n.slug.trim()) e.push("O slug é obrigatório.");
     else if (!SLUG_REGEX.test(n.slug)) e.push("O slug aceita apenas letras minúsculas, números e hífens.");
-    else if (allNiches.some((x) => x.id !== niche.id && x.slug === n.slug)) e.push("Já existe outro nicho com este slug.");
+    else if (allNiches.some((x) => String(x.id) !== String(niche.id) && x.slug.trim().toLowerCase() === n.slug.trim().toLowerCase())) e.push("Já existe outro nicho com este slug.");
     return e;
   }, [n, allNiches, niche.id]);
 
@@ -196,18 +207,30 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
     if (errors.length || saving) return;
     setSaving(true);
     try {
-      const parsed = parseNicheMarkdown(md, n.questions);
-      const useMd = md.trim().length > 0 && parsed.questions.length > 0;
-      const questions = reindex(useMd ? parsed.questions : n.questions);
+      let finalQuestions: NicheQuestion[];
+      let finalSystemInstructions: string;
+      let finalRawMarkdown: string;
+
+      if (tab === "markdown") {
+        const parsed = parseNicheMarkdown(md, n.questions);
+        finalQuestions = reindex(parsed.questions.length > 0 ? parsed.questions : n.questions);
+        finalSystemInstructions = parsed.systemInstructions || (n.systemInstructions ?? "");
+        finalRawMarkdown = md;
+      } else {
+        finalQuestions = reindex(n.questions);
+        finalSystemInstructions = n.systemInstructions ?? "";
+        finalRawMarkdown = serializeNicheMarkdown(finalQuestions, finalSystemInstructions);
+      }
+
       await updateNicheMut.mutateAsync({
         id: String(niche.id!),
         patch: {
           name: n.name.trim(),
           slug: n.slug.trim(),
           description: n.description ?? "",
-          systemInstructions: useMd ? parsed.systemInstructions : (n.systemInstructions ?? ""),
-          rawMarkdown: useMd ? md : serializeNicheMarkdown(questions, n.systemInstructions ?? ""),
-          questions,
+          systemInstructions: finalSystemInstructions,
+          rawMarkdown: finalRawMarkdown,
+          questions: finalQuestions,
           updatedAt: Date.now(),
         },
       });
@@ -243,7 +266,7 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") void confirmClose();
+      if (e.key === "Escape" && !saving) void confirmClose();
     };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
@@ -252,7 +275,7 @@ function NicheEditorModal({ niche, allNiches, onClose }: { niche: Niche; allNich
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [isDirty]);
+  }, [isDirty, saving]);
 
   if (typeof document === "undefined") return null;
 

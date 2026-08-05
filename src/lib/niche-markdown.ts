@@ -32,7 +32,11 @@ const isSlideHeading = (line: string) => /^#\s*SLIDE\b/i.test(line.trim());
  */
 export function parseNicheMarkdown(md: string, previous: NicheQuestion[] = []): ParsedNicheMarkdown {
   const text = (md ?? "").replace(/\r\n/g, "\n");
-  const prevByTitle = new Map(previous.map((q) => [q.title.trim().toLowerCase(), q]));
+  const prevByTitle = new Map(
+    (previous || [])
+      .filter((q) => Boolean(q && q.title))
+      .map((q) => [(q.title || "").trim().toLowerCase(), q])
+  );
 
   const blocks = text.split(/\n\s*---+\s*(?:\n|$)/);
   const questions: NicheQuestion[] = [];

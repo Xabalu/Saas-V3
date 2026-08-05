@@ -38,12 +38,14 @@ function Editable({ value, onChange, editable, className = "", block, placeholde
       suppressContentEditableWarning
       spellCheck={false}
       data-placeholder={placeholder}
-      onBlur={(e: React.FocusEvent<HTMLElement>) => onChange?.(e.currentTarget.innerText.replace(/\u00a0/g, " ").trim())}
+      onBlur={(e: React.FocusEvent<HTMLElement>) => onChange?.(e.currentTarget.innerText.replace(/\u00a0/g, " "))}
       onKeyDown={(e: React.KeyboardEvent) => {
         if (e.key === "Escape") (e.currentTarget as HTMLElement).blur();
       }}
       className={`sheet-edit ${className}`}
-    />
+    >
+      {value}
+    </Tag>
   );
 }
 
@@ -64,8 +66,8 @@ function EditableMoney({
       className={className}
       value={editable ? brlRaw(value) : brl(value)}
       onChange={(txt) => {
-        const digits = txt.replace(/[^\d,,.-]/g, "").replace(/\./g, "").replace(",", ".");
-        const n = Number(digits);
+        const cleaned = txt.replace(/[^\d,-]/g, "").replace(/\./g, "").replace(",", ".");
+        const n = parseFloat(cleaned);
         onChange?.(Number.isFinite(n) ? n : 0);
       }}
     />

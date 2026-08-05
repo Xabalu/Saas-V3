@@ -4,8 +4,8 @@ import { ChevronLeft, ChevronRight, Maximize2, X, Clock, StickyNote, AlertTriang
 import { type Slide } from "@/lib/db";
 import { useTemplate, useNiches, useClient } from "@/hooks/use-turso";
 import { activeQuestions } from "@/lib/niche-markdown";
-
 import { usePrivacyStore } from "@/lib/stores/privacy-store";
+import { useDialogs } from "@/components/app-dialogs";
 import { z } from "zod";
 
 export const Route = createFileRoute("/apresentacao/$id")({
@@ -32,8 +32,9 @@ function PresenterPage() {
   const { id } = Route.useParams();
   const { clientId, nicheId } = Route.useSearch();
   const navigate = useNavigate();
+  const { notify } = useDialogs();
   const setPrivacy = usePrivacyStore((s) => s.setPrivacy);
-  const { data: template } = useTemplate(id);
+  const { data: template, isLoading: loadingTemplate } = useTemplate(id);
   const { data: niches = [] } = useNiches();
   const niche = nicheId ? niches.find((n) => n.id === nicheId) : undefined;
   const { data: client } = useClient(clientId ? String(clientId) : undefined);
@@ -42,6 +43,7 @@ function PresenterPage() {
 
   const items: Item[] = useMemo(() => {
     if (!template) return [];
+    const slidesList = template.slides ?? [];
     const qs = activeQuestions(niche?.questions ?? []);
     const questionItems: Item[] = qs.map((q, idx) => ({
       type: "question",
@@ -53,11 +55,11 @@ function PresenterPage() {
     const out: Item[] = [];
 
     if (insertIndex === 0) out.push(...questionItems);
-    template.slides.forEach((slide, idx) => {
+    slidesList.forEach((slide, idx) => {
       out.push({ type: "slide", data: slide });
       if (idx + 1 === insertIndex) out.push(...questionItems);
     });
-    if (insertIndex > template.slides.length) out.push(...questionItems);
+    if (insertIndex > slidesList.length) out.push(...questionItems);
 
     return out;
   }, [template, niche]);
@@ -103,8 +105,14 @@ function PresenterPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") setI((v) => Math.min(v + 1, slides.length - 1));
-      if (e.key === "ArrowLeft" || e.key === "PageUp") setI((v) => Math.max(v - 1, 0));
+      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
+        e.preventDefault();
+        setI((v) => Math.min(v + 1, slides.length - 1));
+      }
+      if (e.key === "ArrowLeft" || e.key === "PageUp") {
+        e.preventDefault();
+        setI((v) => Math.max(v - 1, 0));
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -126,13 +134,40 @@ function PresenterPage() {
   }, [i, slides, elapsed, client]);
 
   const openNotes = () => {
-    notesWin.current = window.open("/apresentacao/notas", "mv3-notas", "width=520,height=760");
+    const win = window.open("/apresentacao/notas", "mv3-notas", "width=520,height=760");
+    if (!win) {
+      notify({
+        title: "Pop-up bloqueado pelo navegador",
+        description: "Permita janelas pop-up neste site para abrir a tela secundária de notas.",
+        tone: "danger",
+      });
+      return;
+    }
+    notesWin.current = win;
   };
 
   const mm = String(Math.floor(elapsed / 60)).padStart(2, "0");
   const ss = String(elapsed % 60).padStart(2, "0");
 
-  if (!template) return <div className="grid min-h-screen place-items-center text-[color:var(--slate-light)]">Carregando apresentação…</div>;
+  if (loadingTemplate) {
+    return <div className="grid min-h-screen place-items-center text-[color:var(--slate-light)]">Carregando apresentação…</div>;
+  }
+
+  if (!template) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[color:var(--bg-app)] p-6 text-center">
+        <div className="animate-tab-in max-w-md space-y-4">
+          <h1 className="font-display text-2xl uppercase">Template não encontrado</h1>
+          <p className="text-sm text-[color:var(--slate-light)]">
+            A apresentação solicitada não existe ou foi removida da biblioteca.
+          </p>
+          <button onClick={() => navigate({ to: "/apresentar" })} className="btn-gold px-6 py-2">
+            Voltar para o Modo Palco
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!started) {
     return (

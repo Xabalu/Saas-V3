@@ -41,18 +41,29 @@ const STATUS_DOC = ["Tabela Oficial V3", "Proposta em Análise", "Versão Prelim
 
 const DEFAULT_CODE = "PLANO 01";
 
-/** Remove scripts/handlers inline e tags de documento global de um HTML colado/importado antes de renderizar. */
+/** Remove scripts/handlers inline e tags de documento global de um HTML colado/importado antes de renderizar (DOMParser seguro). */
 function sanitizeHtml(html: string): string {
-  if (!html) return "";
-  let cleaned = html
-    .replace(/<!DOCTYPE[^>]*>/gi, "")
-    .replace(/<\/?(html|head|body)[^>]*>/gi, "")
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
-    .replace(/\son\w+\s*=\s*"[^"]*"/gi, "")
-    .replace(/\son\w+\s*=\s*'[^']*'/gi, "")
-    .replace(/javascript:/gi, "");
-  return cleaned.trim();
+  if (!html || typeof window === "undefined") return "";
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, "text/html");
+
+    const dangerousTags = doc.querySelectorAll("script, iframe, object, embed");
+    dangerousTags.forEach((el) => el.remove());
+
+    const allElements = doc.querySelectorAll("*");
+    allElements.forEach((el) => {
+      Array.from(el.attributes).forEach((attr) => {
+        if (attr.name.toLowerCase().startsWith("on") || attr.value.toLowerCase().startsWith("javascript:")) {
+          el.removeAttribute(attr.name);
+        }
+      });
+    });
+
+    return doc.body.innerHTML.trim();
+  } catch {
+    return "";
+  }
 }
 
 /** Substitui os tokens {{campo}} do HTML personalizado pelos dados do plano/cliente. */
@@ -193,13 +204,17 @@ function PropostasV3Page() {
   }, [planos, planoCode]);
 
   useEffect(() => {
-    if (!clientId || selectedClientId !== "") return;
+    if (!clientId) return;
     if (clients.some((c) => String(c.id) === String(clientId))) {
       setSelectedClientId(clientId);
     }
-  }, [clients, clientId, selectedClientId]);
+  }, [clients, clientId]);
 
-  const plano = useMemo(() => planos.find((p) => p.code === planoCode) ?? planos[0], [planos, planoCode]);
+  const plano = useMemo(() => {
+    if (!planos || planos.length === 0) return null;
+    return planos.find((p) => p.code === planoCode) ?? planos[0];
+  }, [planos, planoCode]);
+
   const client = selectedClientId ? clients.find((c) => String(c.id) === String(selectedClientId)) : preSelected;
   const clientDisplay = companyName.trim() || client?.company || client?.name || "";
 
@@ -363,7 +378,11 @@ function PropostasV3Page() {
                     applyTokens(plano.customHtml, {
                       plano,
                       cliente: clientDisplay,
-                      data: new Date(dataEmissao + "T00:00:00").toLocaleDateString("pt-BR"),
+                      data: (() => {
+                        if (!dataEmissao) return new Date().toLocaleDateString("pt-BR");
+                        const d = new Date(dataEmissao + "T00:00:00");
+                        return Number.isNaN(d.getTime()) ? dataEmissao : d.toLocaleDateString("pt-BR");
+                      })(),
                       nivel: nivelAcesso,
                       status: statusDoc,
                     })
@@ -409,85 +428,123 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
   const clearAndSeedMut = useClearAndSeedPlanosComerciais();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<PlanoComercial | null>(null);
+  const [isPending, setIsPending] = useState(false);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      // Se o sub-editor de folha estiver aberto, ele cuida do Escape
+      if (e.key === "Escape" && !draft) onClose();
+    };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
-  }, [onClose]);
+  }, [onClose, draft]);
 
   const startEdit = (p: PlanoComercial) => { setEditingId(p.id!); setDraft({ ...p }); };
 
   const saveDraft = async () => {
-    if (!draft?.id) return;
+    if (!draft?.id || isPending) return;
     if (!draft.code.trim() || !draft.name.trim()) {
       notify({ title: "Preencha código e nome do plano", tone: "danger" });
       return;
     }
-    await updatePlanoMut.mutateAsync({ id: String(draft.id), patch: draft });
-    setEditingId(null);
-    setDraft(null);
-    notify({ title: "Plano atualizado", description: draft.code, tone: "success" });
+    setIsPending(true);
+    try {
+      await updatePlanoMut.mutateAsync({ id: String(draft.id), patch: draft });
+      setEditingId(null);
+      setDraft(null);
+      notify({ title: "Plano atualizado", description: draft.code, tone: "success" });
+    } catch (err: any) {
+      notify({ title: "Erro ao atualizar plano", description: err?.message || "Falha ao gravar no banco.", tone: "danger" });
+    } finally {
+      setIsPending(false);
+    }
   };
 
   const addPlan = async () => {
-    const order = planos.length ? Math.max(...planos.map((p) => p.order)) + 1 : 0;
-    const id = crypto.randomUUID();
-    const newPlanPayload: PlanoComercial = {
-      id,
-      code: `PLANO ${String(order + 1).padStart(2, "0")}`,
-      name: "Novo Plano V3",
-      subtitle: "Unidade Individual",
-      variant: "absoluto",
-      multi: false,
-      tagline: "Google + Meta",
-      price: 0,
-      setup: 0,
-      assessoria: 0,
-      combustivelGoogle: 0,
-      combustivelMeta: 0,
-      order,
-      isDefault: false,
-    };
-    await createPlanoMut.mutateAsync(newPlanPayload);
-    startEdit(newPlanPayload);
-    notify({ title: "Novo plano criado", description: newPlanPayload.code, tone: "success" });
+    if (isPending) return;
+    setIsPending(true);
+    try {
+      const order = planos.length ? Math.max(...planos.map((p) => p.order)) + 1 : 0;
+      const id = crypto.randomUUID();
+      const newPlanPayload: PlanoComercial = {
+        id,
+        code: `PLANO ${String(order + 1).padStart(2, "0")}`,
+        name: "Novo Plano V3",
+        subtitle: "Unidade Individual",
+        variant: "absoluto",
+        multi: false,
+        tagline: "Google + Meta",
+        price: 0,
+        setup: 0,
+        assessoria: 0,
+        combustivelGoogle: 0,
+        combustivelMeta: 0,
+        order,
+        isDefault: false,
+      };
+      await createPlanoMut.mutateAsync(newPlanPayload);
+      startEdit(newPlanPayload);
+      notify({ title: "Novo plano criado", description: newPlanPayload.code, tone: "success" });
+    } catch (err: any) {
+      notify({ title: "Erro ao criar plano", description: err?.message || "Falha ao gravar no banco.", tone: "danger" });
+    } finally {
+      setIsPending(false);
+    }
   };
 
   const duplicatePlan = async (p: PlanoComercial) => {
-    const order = planos.length ? Math.max(...planos.map((x) => x.order)) + 1 : 0;
-    const { id: _omit, ...rest } = p;
-    await createPlanoMut.mutateAsync({
-      ...rest,
-      code: `${p.code} CÓPIA`,
-      order,
-      isDefault: false,
-    } as PlanoComercial);
-    notify({ title: "Plano duplicado", description: p.code, tone: "success" });
+    if (isPending) return;
+    setIsPending(true);
+    try {
+      const order = planos.length ? Math.max(...planos.map((x) => x.order)) + 1 : 0;
+      const { id: _omit, ...rest } = p;
+      await createPlanoMut.mutateAsync({
+        ...rest,
+        code: `${p.code} CÓPIA`,
+        order,
+        isDefault: false,
+      } as PlanoComercial);
+      notify({ title: "Plano duplicado", description: p.code, tone: "success" });
+    } catch (err: any) {
+      notify({ title: "Erro ao duplicar plano", description: err?.message || "Falha ao gravar no banco.", tone: "danger" });
+    } finally {
+      setIsPending(false);
+    }
   };
 
   const movePlan = async (p: PlanoComercial, dir: -1 | 1) => {
+    if (isPending) return;
     const idx = planos.findIndex((x) => x.id === p.id);
     const target = planos[idx + dir];
     if (!target) return;
-    await Promise.all([
-      updatePlanoMut.mutateAsync({ id: String(p.id!), patch: { order: target.order } }),
-      updatePlanoMut.mutateAsync({ id: String(target.id!), patch: { order: p.order } }),
-    ]);
+    setIsPending(true);
+    try {
+      await Promise.all([
+        updatePlanoMut.mutateAsync({ id: String(p.id!), patch: { order: target.order } }),
+        updatePlanoMut.mutateAsync({ id: String(target.id!), patch: { order: p.order } }),
+      ]);
+    } catch (err: any) {
+      notify({ title: "Erro ao reordenar plano", description: err?.message || "Falha ao atualizar ordem.", tone: "danger" });
+    } finally {
+      setIsPending(false);
+    }
   };
 
   const importHtmlFile = async (file: File) => {
     if (!draft) return;
-    const text = await file.text();
-    setDraft({ ...draft, customHtml: text, htmlFileName: file.name, useCustomHtml: true });
-    notify({ title: "HTML importado", description: file.name, tone: "success" });
+    try {
+      const text = await file.text();
+      setDraft({ ...draft, customHtml: text, htmlFileName: file.name, useCustomHtml: true });
+      notify({ title: "HTML importado", description: file.name, tone: "success" });
+    } catch {
+      notify({ title: "Erro ao ler arquivo HTML", tone: "danger" });
+    }
   };
 
-
-
   const removePlan = async (p: PlanoComercial) => {
+    if (isPending) return;
     const ok = await confirm({
       title: `Excluir o plano “${p.code}”?`,
       description: `${p.name} — ${p.subtitle} deixará de aparecer na seleção de propostas.`,
@@ -495,19 +552,35 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
       tone: "danger",
     });
     if (!ok) return;
-    await deletePlanoMut.mutateAsync(String(p.id!));
-    if (editingId === p.id) { setEditingId(null); setDraft(null); }
-    notify({ title: "Plano excluído", description: p.code, tone: "success" });
+    setIsPending(true);
+    try {
+      await deletePlanoMut.mutateAsync(String(p.id!));
+      if (editingId === p.id) { setEditingId(null); setDraft(null); }
+      notify({ title: "Plano excluído", description: p.code, tone: "success" });
+    } catch (err: any) {
+      notify({ title: "Erro ao excluir plano", description: err?.message || "Falha ao remover do banco.", tone: "danger" });
+    } finally {
+      setIsPending(false);
+    }
   };
 
   const setDefault = async (p: PlanoComercial) => {
-    for (const x of planos) {
-      await updatePlanoMut.mutateAsync({ id: String(x.id!), patch: { isDefault: x.id === p.id } });
+    if (isPending) return;
+    setIsPending(true);
+    try {
+      for (const x of planos) {
+        await updatePlanoMut.mutateAsync({ id: String(x.id!), patch: { isDefault: x.id === p.id } });
+      }
+      notify({ title: "Plano padrão definido", description: p.code, tone: "gold" });
+    } catch (err: any) {
+      notify({ title: "Erro ao definir padrão", description: err?.message || "Falha ao gravar no banco.", tone: "danger" });
+    } finally {
+      setIsPending(false);
     }
-    notify({ title: "Plano padrão definido", description: p.code, tone: "gold" });
   };
 
   const restoreTable = async () => {
+    if (isPending) return;
     const ok = await confirm({
       title: "Restaurar a Tabela Oficial V3?",
       description: "Todos os planos personalizados serão substituídos pelos 6 planos oficiais.",
@@ -515,10 +588,17 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
       tone: "danger",
     });
     if (!ok) return;
-    await clearAndSeedMut.mutateAsync(DEFAULT_PLANOS_V3 as PlanoComercial[]);
-    setEditingId(null);
-    setDraft(null);
-    notify({ title: "Tabela Oficial V3 restaurada", tone: "success" });
+    setIsPending(true);
+    try {
+      await clearAndSeedMut.mutateAsync(DEFAULT_PLANOS_V3 as PlanoComercial[]);
+      setEditingId(null);
+      setDraft(null);
+      notify({ title: "Tabela Oficial V3 restaurada", tone: "success" });
+    } catch (err: any) {
+      notify({ title: "Erro ao restaurar tabela", description: err?.message || "Falha no banco.", tone: "danger" });
+    } finally {
+      setIsPending(false);
+    }
   };
 
   if (typeof document === "undefined") return null;
@@ -532,8 +612,8 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
             <p className="truncate text-[11px] text-[color:var(--slate-light)]">Edite valores, defina o plano padrão ou restaure a Tabela Oficial V3.</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <button className="btn-ghost inline-flex items-center gap-1.5 text-xs" onClick={restoreTable}><RefreshCw className="size-3.5" /> Restaurar tabela</button>
-            <button className="btn-gold inline-flex items-center gap-1.5 text-xs" onClick={addPlan}><Plus className="size-3.5" /> Novo plano</button>
+            <button disabled={isPending} className="btn-ghost inline-flex items-center gap-1.5 text-xs disabled:opacity-50" onClick={restoreTable}><RefreshCw className="size-3.5" /> Restaurar tabela</button>
+            <button disabled={isPending} className="btn-gold inline-flex items-center gap-1.5 text-xs disabled:opacity-50" onClick={addPlan}><Plus className="size-3.5" /> Novo plano</button>
             <button className="grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--text-main)]" onClick={onClose} aria-label="Fechar"><X className="size-4" /></button>
           </div>
         </div>
@@ -561,21 +641,21 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <div className="mr-1 flex flex-col gap-0.5">
-                        <button onClick={() => movePlan(p, -1)} disabled={p.id === planos[0]?.id} aria-label="Mover para cima" className="grid size-4 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--gold-accent)] disabled:opacity-30">
+                        <button disabled={isPending || p.id === planos[0]?.id} onClick={() => movePlan(p, -1)} aria-label="Mover para cima" className="grid size-4 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--gold-accent)] disabled:opacity-30">
                           <ArrowUp className="size-3" />
                         </button>
-                        <button onClick={() => movePlan(p, 1)} disabled={p.id === planos[planos.length - 1]?.id} aria-label="Mover para baixo" className="grid size-4 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--gold-accent)] disabled:opacity-30">
+                        <button disabled={isPending || p.id === planos[planos.length - 1]?.id} onClick={() => movePlan(p, 1)} aria-label="Mover para baixo" className="grid size-4 place-items-center rounded border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--gold-accent)] disabled:opacity-30">
                           <ArrowDown className="size-3" />
                         </button>
                       </div>
-                      <button onClick={() => setDefault(p)} aria-pressed={!!p.isDefault} aria-label="Definir como padrão" className={`grid size-8 place-items-center rounded-md border transition ${p.isDefault ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/15 text-[color:var(--gold-accent)]" : "border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:text-[color:var(--gold-accent)]"}`}>
+                      <button disabled={isPending} onClick={() => setDefault(p)} aria-pressed={!!p.isDefault} aria-label="Definir como padrão" className={`grid size-8 place-items-center rounded-md border transition disabled:opacity-50 ${p.isDefault ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/15 text-[color:var(--gold-accent)]" : "border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:text-[color:var(--gold-accent)]"}`}>
                         <Star className={`size-3.5 ${p.isDefault ? "fill-current" : ""}`} />
                       </button>
-                      <button onClick={() => duplicatePlan(p)} aria-label="Duplicar plano" className="grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--text-main)]">
+                      <button disabled={isPending} onClick={() => duplicatePlan(p)} aria-label="Duplicar plano" className="grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--slate-light)] transition hover:text-[color:var(--text-main)] disabled:opacity-50">
                         <Copy className="size-3.5" />
                       </button>
-                      <button onClick={() => startEdit(p)} className="btn-ghost text-xs">Editar</button>
-                      <button onClick={() => removePlan(p)} aria-label="Excluir plano" className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20">
+                      <button disabled={isPending} onClick={() => startEdit(p)} className="btn-ghost text-xs disabled:opacity-50">Editar</button>
+                      <button disabled={isPending} onClick={() => removePlan(p)} aria-label="Excluir plano" className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20 disabled:opacity-50">
                         <Trash2 className="size-3.5" />
                       </button>
                     </div>
@@ -781,11 +861,11 @@ function PlanSheetEditor({
                 </PlanField>
                 <PlanField label="Tagline"><input className="input-field" value={draft.tagline} onChange={(e) => setDraft({ ...draft, tagline: e.target.value })} /></PlanField>
                 <div className="grid grid-cols-2 gap-2">
-                  <PlanField label="Mensalidade (R$)"><input type="number" className="input-field" value={draft.price} onChange={(e) => setDraft({ ...draft, price: Number(e.target.value) })} /></PlanField>
-                  <PlanField label="Setup (R$)"><input type="number" className="input-field" value={draft.setup} onChange={(e) => setDraft({ ...draft, setup: Number(e.target.value) })} /></PlanField>
-                  <PlanField label="Assessoria (R$)"><input type="number" className="input-field" value={draft.assessoria} onChange={(e) => setDraft({ ...draft, assessoria: Number(e.target.value) })} /></PlanField>
-                  <PlanField label="Verba Google (R$)"><input type="number" className="input-field" value={draft.combustivelGoogle} onChange={(e) => setDraft({ ...draft, combustivelGoogle: Number(e.target.value) })} /></PlanField>
-                  <PlanField label="Verba Meta (R$)"><input type="number" className="input-field" value={draft.combustivelMeta} onChange={(e) => setDraft({ ...draft, combustivelMeta: Number(e.target.value) })} /></PlanField>
+                  <PlanField label="Mensalidade (R$)"><input type="number" min={0} className="input-field" value={draft.price} onChange={(e) => setDraft({ ...draft, price: Math.max(0, Number(e.target.value) || 0) })} /></PlanField>
+                  <PlanField label="Setup (R$)"><input type="number" min={0} className="input-field" value={draft.setup} onChange={(e) => setDraft({ ...draft, setup: Math.max(0, Number(e.target.value) || 0) })} /></PlanField>
+                  <PlanField label="Assessoria (R$)"><input type="number" min={0} className="input-field" value={draft.assessoria} onChange={(e) => setDraft({ ...draft, assessoria: Math.max(0, Number(e.target.value) || 0) })} /></PlanField>
+                  <PlanField label="Verba Google (R$)"><input type="number" min={0} className="input-field" value={draft.combustivelGoogle} onChange={(e) => setDraft({ ...draft, combustivelGoogle: Math.max(0, Number(e.target.value) || 0) })} /></PlanField>
+                  <PlanField label="Verba Meta (R$)"><input type="number" min={0} className="input-field" value={draft.combustivelMeta} onChange={(e) => setDraft({ ...draft, combustivelMeta: Math.max(0, Number(e.target.value) || 0) })} /></PlanField>
                 </div>
                 <label className="flex items-center gap-2 text-xs">
                   <input type="checkbox" className="size-4 accent-[color:var(--gold-accent)]" checked={!!draft.multi} onChange={(e) => setDraft({ ...draft, multi: e.target.checked })} />

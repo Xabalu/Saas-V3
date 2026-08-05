@@ -29,10 +29,13 @@ function TemplatesPage() {
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Template | null>(null);
   const [autoImport, setAutoImport] = useState(false);
+  const [actionPendingId, setActionPendingId] = useState<string | null>(null);
 
   const filtered = templates.filter((t) => !q || t.name.toLowerCase().includes(q.toLowerCase()));
 
   const addTpl = async (type: "RN1" | "RN2") => {
+    if (actionPendingId) return;
+    setActionPendingId("new");
     const draft: Omit<Template, "id"> = {
       type,
       name: `Novo Template ${type}`,
@@ -40,23 +43,59 @@ function TemplatesPage() {
       questionInsertAfterSlide: 1,
       createdAt: Date.now(),
     };
-    const id = await createTemplateMut.mutateAsync(draft);
-    setAutoImport(true);
-    setEditing({ ...draft, id: String(id) } as Template);
+    try {
+      const id = await createTemplateMut.mutateAsync(draft);
+      setAutoImport(true);
+      setEditing({ ...draft, id: String(id) } as Template);
+      notify({ title: "Novo template criado", tone: "success" });
+    } catch (err: any) {
+      notify({ title: "Erro ao criar template", description: err?.message ?? "Falha na comunicação com o banco.", tone: "danger" });
+    } finally {
+      setActionPendingId(null);
+    }
   };
-
 
   const setDefaultTpl = async (t: Template) => {
-    const next = !t.isDefault;
-    if (next) {
-      const sameType = templates.filter((x) => x.type === t.type && x.isDefault && x.id !== t.id);
-      for (const st of sameType) {
-        await updateTemplateMut.mutateAsync({ id: String(st.id!), patch: { isDefault: false } });
+    if (actionPendingId) return;
+    setActionPendingId(String(t.id!));
+    try {
+      const next = !t.isDefault;
+      if (next) {
+        const sameType = templates.filter((x) => x.type === t.type && x.isDefault && x.id !== t.id);
+        if (sameType.length > 0) {
+          await Promise.all(
+            sameType.map((st) => updateTemplateMut.mutateAsync({ id: String(st.id!), patch: { isDefault: false } }))
+          );
+        }
       }
+      await updateTemplateMut.mutateAsync({ id: String(t.id!), patch: { isDefault: next } });
+      notify({ title: next ? "Template definido como padrão" : "Padrão removido", description: t.name, tone: "gold" });
+    } catch (err: any) {
+      notify({ title: "Erro ao atualizar padrão", description: err?.message ?? "Falha no banco de dados.", tone: "danger" });
+    } finally {
+      setActionPendingId(null);
     }
-    await updateTemplateMut.mutateAsync({ id: String(t.id!), patch: { isDefault: next } });
   };
 
+  const handleDeleteTemplate = async (t: Template) => {
+    if (actionPendingId) return;
+    const ok = await confirm({
+      title: `Excluir o template "${t.name}"?`,
+      description: `${t.slides.length} slide(s) serão removidos. Esta ação não pode ser desfeita.`,
+      confirmLabel: "Excluir template",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setActionPendingId(String(t.id!));
+    try {
+      await deleteTemplateMut.mutateAsync(String(t.id!));
+      notify({ title: "Template excluído", description: t.name, tone: "success" });
+    } catch (err: any) {
+      notify({ title: "Erro ao excluir template", description: err?.message ?? "Falha ao remover do banco.", tone: "danger" });
+    } finally {
+      setActionPendingId(null);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-[1400px] p-4 md:p-6">
@@ -86,31 +125,22 @@ function TemplatesPage() {
               <div className="flex gap-1">
                 <button
                   onClick={() => setDefaultTpl(t)}
+                  disabled={actionPendingId === String(t.id!)}
                   title={t.isDefault ? `Template padrão de ${t.type}` : `Definir como padrão de ${t.type}`}
                   aria-pressed={!!t.isDefault}
                   aria-label={t.isDefault ? "Template padrão" : "Definir como padrão"}
-                  className={`grid size-8 place-items-center rounded-md border transition ${
+                  className={`grid size-8 place-items-center rounded-md border transition disabled:opacity-50 ${
                     t.isDefault
                       ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/15 text-[color:var(--gold-accent)]"
-                      : "border-[color:var(--border-card)] text-[color:var(--slate-light)] opacity-0 group-hover:opacity-100 hover:text-[color:var(--gold-accent)]"
+                      : "border-[color:var(--border-card)] text-[color:var(--slate-light)] opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 hover:text-[color:var(--gold-accent)]"
                   }`}
                 >
                   <Star className={`size-3.5 ${t.isDefault ? "fill-current" : ""}`} />
                 </button>
-                <div className="flex gap-1 opacity-0 transition group-hover:opacity-100">
+                <div className="flex gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
                   <Link to="/apresentacao/$id" params={{ id: String(t.id) }} className="grid size-8 place-items-center rounded-md border border-[color:var(--info)]/40 bg-[color:var(--info)]/10 text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20" aria-label="Preview"><Eye className="size-3.5" /></Link>
                   <button onClick={() => setEditing(t)} className="grid size-8 place-items-center rounded-md border border-[color:var(--border-card)] text-[color:var(--text-main)] transition hover:bg-[color:var(--navy-deep)]" aria-label="Editar"><Pencil className="size-3.5" /></button>
-                  <button onClick={async () => {
-                    const ok = await confirm({
-                      title: `Excluir o template "${t.name}"?`,
-                      description: `${t.slides.length} slide(s) serão removidos. Esta ação não pode ser desfeita.`,
-                      confirmLabel: "Excluir template",
-                      tone: "danger",
-                    });
-                    if (!ok) return;
-                    await deleteTemplateMut.mutateAsync(String(t.id!));
-                    notify({ title: "Template excluído", description: t.name, tone: "success" });
-                  }} className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20" aria-label="Excluir"><Trash2 className="size-3.5" /></button>
+                  <button disabled={actionPendingId === String(t.id!)} onClick={() => handleDeleteTemplate(t)} className="grid size-8 place-items-center rounded-md border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 text-[color:var(--danger)] transition hover:bg-[color:var(--danger)]/20 disabled:opacity-50" aria-label="Excluir"><Trash2 className="size-3.5" /></button>
                 </div>
               </div>
             </div>
@@ -257,9 +287,16 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
     }
   };
 
+  const reindexSlides = (slides: typeof t.slides) => {
+    return slides.map((s, idx) => ({ ...s, index: idx + 1 }));
+  };
+
   const addSlide = () => {
     setSlidesDirty(true);
-    setT((p) => ({ ...p, slides: [...p.slides, { id: crypto.randomUUID(), title: "Novo slide", body: "", index: p.slides.length + 1 }] }));
+    setT((p) => {
+      const next = [...p.slides, { id: crypto.randomUUID(), title: "Novo slide", body: "", index: p.slides.length + 1 }];
+      return { ...p, slides: reindexSlides(next) };
+    });
   };
 
   const removeSlide = async (slideId: string, slideIndex: number) => {
@@ -275,10 +312,11 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
     }
     setSlidesDirty(true);
     const remaining = t.slides.filter((x) => x.id !== slideId);
+    const nextSlides = reindexSlides(remaining);
     setT((p) => ({
       ...p,
-      slides: remaining,
-      questionInsertAfterSlide: Math.min(p.questionInsertAfterSlide, remaining.length),
+      slides: nextSlides,
+      questionInsertAfterSlide: Math.min(p.questionInsertAfterSlide, nextSlides.length),
     }));
   };
 
@@ -302,13 +340,14 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
 
       setSlidesDirty(true);
       const baseName = file.name.replace(/\.[^.]+$/, "").trim();
+      const reindexed = reindexSlides(compressedSlides);
 
       setT((p) => ({
         ...p,
-        slides: compressedSlides,
+        slides: reindexed,
         sourceFileName: file.name,
         name: !p.name.trim() || /^Novo Template (RN1|RN2)$/.test(p.name.trim()) ? baseName || p.name : p.name,
-        questionInsertAfterSlide: Math.min(p.questionInsertAfterSlide, compressedSlides.length),
+        questionInsertAfterSlide: Math.min(p.questionInsertAfterSlide, reindexed.length),
       }));
 
     } catch (e: any) {
@@ -319,6 +358,19 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
     }
   };
 
+  const confirmClose = async () => {
+    if (slidesDirty || t.name !== template.name || t.type !== template.type || t.isDefault !== template.isDefault) {
+      const ok = await confirm({
+        title: "Descartar alterações no template?",
+        description: "Você possui edições de slides ou arquivos importados não salvos. Se fechar agora, as alterações serão perdidas.",
+        confirmLabel: "Descartar alterações",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+    onClose();
+  };
+
   useEffect(() => {
     if (!autoImport) return;
     const id = window.setTimeout(() => fileRef.current?.click(), 250);
@@ -326,15 +378,19 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
   }, [autoImport]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) void confirmClose();
+    };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
-  }, [onClose]);
+  }, [slidesDirty, t, template, busy]);
+
   if (typeof document === "undefined") return null;
+
   return createPortal(
-    <div className="fixed inset-0 z-[90] grid min-h-dvh place-items-center overflow-y-auto bg-[color:var(--modal-backdrop)] p-3 backdrop-blur-sm sm:p-4 animate-tab-in" onClick={onClose}>
+    <div className="fixed inset-0 z-[90] grid min-h-dvh place-items-center overflow-y-auto bg-[color:var(--modal-backdrop)] p-3 backdrop-blur-sm sm:p-4 animate-tab-in" onClick={() => void confirmClose()}>
       <div className="glass-card animate-scale-in max-h-[calc(100dvh-2rem)] w-full max-w-3xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[color:var(--border-card)] px-5 py-3">
           <h3 className="font-display font-semibold">Editar Template</h3>

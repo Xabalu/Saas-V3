@@ -99,7 +99,7 @@ export const updateClient = createServerFn({ method: "POST" })
     if (patch.city !== undefined) { sets.push("city = ?"); args.push(patch.city); }
     if (patch.uf !== undefined) { sets.push("uf = ?"); args.push(patch.uf); }
     if (patch.stage !== undefined) { sets.push("stage = ?"); args.push(patch.stage); }
-    if (patch.nicheId !== undefined) { sets.push("niche_id = ?"); args.push(String(patch.nicheId)); }
+    if (patch.nicheId !== undefined) { sets.push("niche_id = ?"); args.push(patch.nicheId ? String(patch.nicheId) : null); }
     if (patch.order !== undefined) { sets.push('"order" = ?'); args.push(patch.order); }
     if (patch.estimatedValue !== undefined) { sets.push("estimated_value = ?"); args.push(patch.estimatedValue); }
     if (patch.proposalValue !== undefined) { sets.push("proposal_value = ?"); args.push(patch.proposalValue); }

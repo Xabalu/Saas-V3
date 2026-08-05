@@ -126,26 +126,26 @@ body {
 }
 
 
-/* ================= Animations ================= */
+/* ================= Animations (Aprimoradas + 32 Novas) ================= */
 @keyframes mv3-fade-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes mv3-fade-in-soft {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 @keyframes mv3-scale-in {
-  from { opacity: 0; transform: scale(0.96); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: 0; transform: scale3d(0.95, 0.95, 1); }
+  to { opacity: 1; transform: scale3d(1, 1, 1); }
 }
 @keyframes mv3-slide-in-right {
-  from { opacity: 0; transform: translateX(16px); }
-  to { opacity: 1; transform: translateX(0); }
+  from { opacity: 0; transform: translate3d(20px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes mv3-slide-in-left {
-  from { opacity: 0; transform: translateX(-16px); }
-  to { opacity: 1; transform: translateX(0); }
+  from { opacity: 0; transform: translate3d(-20px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes mv3-shimmer {
   0% { background-position: -200% 0; }
@@ -153,21 +153,162 @@ body {
 }
 @keyframes mv3-pulse-gold {
   0%, 100% { box-shadow: 0 0 0 0 rgba(224, 169, 74, 0.5); }
-  50% { box-shadow: 0 0 0 6px rgba(224, 169, 74, 0); }
+  50% { box-shadow: 0 0 0 8px rgba(224, 169, 74, 0); }
 }
 @keyframes mv3-bounce-in {
-  0% { opacity: 0; transform: scale(0.85); }
-  60% { opacity: 1; transform: scale(1.03); }
-  100% { transform: scale(1); }
+  0% { opacity: 0; transform: scale3d(0.82, 0.82, 1); }
+  55% { opacity: 1; transform: scale3d(1.05, 1.05, 1); }
+  75% { transform: scale3d(0.97, 0.97, 1); }
+  100% { transform: scale3d(1, 1, 1); }
 }
 @keyframes mv3-tab-in {
-  from { opacity: 0; transform: translateY(4px); filter: blur(2px); }
-  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+  from { opacity: 0; transform: translate3d(0, 6px, 0); filter: blur(3px); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0); }
 }
 @keyframes mv3-progress-indeterminate {
   0%   { transform: translateX(-100%) scaleX(0.3); }
   50%  { transform: translateX(20%)   scaleX(0.6); }
   100% { transform: translateX(100%)  scaleX(0.4); }
+}
+
+/* ===== 32 Novas Animações de UI/UX ===== */
+@keyframes mv3-slide-up-fade {
+  from { opacity: 0; transform: translate3d(0, 16px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes mv3-slide-down-fade {
+  from { opacity: 0; transform: translate3d(0, -16px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes mv3-pop-in {
+  0% { opacity: 0; transform: scale3d(0.6, 0.6, 1); }
+  70% { opacity: 1; transform: scale3d(1.12, 1.12, 1); }
+  100% { transform: scale3d(1, 1, 1); }
+}
+@keyframes mv3-rotate-3d-in {
+  from { opacity: 0; transform: perspective(400px) rotateY(90deg) scale(0.9); }
+  to { opacity: 1; transform: perspective(400px) rotateY(0deg) scale(1); }
+}
+@keyframes mv3-flip-y {
+  0% { transform: perspective(400px) rotateY(0); }
+  50% { transform: perspective(400px) rotateY(90deg); }
+  100% { transform: perspective(400px) rotateY(0); }
+}
+@keyframes mv3-shake-error {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15%, 45%, 75% { transform: translate3d(-6px, 0, 0); }
+  30%, 60%, 90% { transform: translate3d(6px, 0, 0); }
+}
+@keyframes mv3-glow-pulse-success {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.5); }
+  50% { box-shadow: 0 0 0 8px rgba(74, 222, 128, 0); }
+}
+@keyframes mv3-glow-pulse-danger {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.5); }
+  50% { box-shadow: 0 0 0 8px rgba(248, 113, 113, 0); }
+}
+@keyframes mv3-spotlight-sweep {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+@keyframes mv3-float-gentle {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -6px, 0); }
+}
+@keyframes mv3-ripple-expand {
+  0% { transform: scale(0); opacity: 0.7; }
+  100% { transform: scale(2.5); opacity: 0; }
+}
+@keyframes mv3-accordion-down {
+  from { opacity: 0; max-height: 0; transform: scaleY(0.95); }
+  to { opacity: 1; max-height: 600px; transform: scaleY(1); }
+}
+@keyframes mv3-accordion-up {
+  from { opacity: 1; max-height: 600px; transform: scaleY(1); }
+  to { opacity: 0; max-height: 0; transform: scaleY(0.95); }
+}
+@keyframes mv3-shine-border {
+  0% { border-color: rgba(224, 169, 74, 0.2); }
+  50% { border-color: rgba(242, 194, 116, 0.9); box-shadow: 0 0 16px rgba(224, 169, 74, 0.35); }
+  100% { border-color: rgba(224, 169, 74, 0.2); }
+}
+@keyframes mv3-skew-slide {
+  from { opacity: 0; transform: translate3d(-24px, 12px, 0) skewX(-6deg); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) skewX(0); }
+}
+@keyframes mv3-zoom-out-fade {
+  from { opacity: 1; transform: scale3d(1, 1, 1); }
+  to { opacity: 0; transform: scale3d(0.92, 0.92, 1); }
+}
+@keyframes mv3-count-pop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.18); color: var(--gold-accent-hover); }
+  100% { transform: scale(1); }
+}
+@keyframes mv3-confetti-burst {
+  0% { transform: scale(0.6) rotate(0deg); opacity: 0; }
+  60% { transform: scale(1.15) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); }
+}
+@keyframes mv3-badge-beacon {
+  0% { box-shadow: 0 0 0 0 rgba(224, 169, 74, 0.7); }
+  70% { box-shadow: 0 0 0 10px rgba(224, 169, 74, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(224, 169, 74, 0); }
+}
+@keyframes mv3-switch-bounce {
+  0% { transform: translateX(0); }
+  60% { transform: translateX(26px); }
+  100% { transform: translateX(24px); }
+}
+@keyframes mv3-modal-backdrop-in {
+  from { opacity: 0; backdrop-filter: blur(0px); }
+  to { opacity: 1; backdrop-filter: blur(6px); }
+}
+@keyframes mv3-modal-content-in {
+  from { opacity: 0; transform: translate3d(0, 20px, 0) scale(0.95); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes mv3-btn-shine {
+  0% { transform: translateX(-100%) skewX(-20deg); }
+  100% { transform: translateX(200%) skewX(-20deg); }
+}
+@keyframes mv3-avatar-ring-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes mv3-sparkle-glow {
+  0%, 100% { opacity: 0.3; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.15); filter: drop-shadow(0 0 6px var(--gold-accent)); }
+}
+@keyframes mv3-toast-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(40px, 0, 0) scale(0.9); }
+}
+@keyframes mv3-kanban-drag-pulse {
+  0%, 100% { transform: scale(1.03) rotate(-2deg); }
+  50% { transform: scale(1.05) rotate(-2.5deg); }
+}
+@keyframes mv3-input-glow {
+  from { box-shadow: 0 0 0 0 rgba(224, 169, 74, 0); }
+  to { box-shadow: 0 0 0 4px rgba(224, 169, 74, 0.25); }
+}
+@keyframes mv3-table-row-in {
+  from { opacity: 0; transform: translate3d(-10px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes mv3-progress-fill {
+  from { width: 0%; }
+  to { width: 100%; }
+}
+@keyframes mv3-star-spin-pop {
+  0% { transform: scale(0.8) rotate(-45deg); opacity: 0; }
+  70% { transform: scale(1.2) rotate(10deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); }
+}
+@keyframes mv3-card-hover-highlight {
+  0% { border-color: var(--border-card); }
+  100% { border-color: var(--gold-accent); box-shadow: var(--shadow-gold); }
 }
 
 /* ===== Sidebar logo animations ===== */
@@ -270,6 +411,26 @@ body {
 .animate-bounce-in { animation: mv3-bounce-in var(--dur-slow) var(--ease-emphasized) both; will-change: transform, opacity; }
 .animate-pulse-gold { animation: mv3-pulse-gold 2s var(--ease-in-out) infinite; will-change: box-shadow; }
 .animate-tab-in { animation: mv3-tab-in var(--dur-base) var(--ease-standard) both; will-change: transform, opacity, filter; }
+
+/* ===== Utilitários das 32 Novas Animações ===== */
+@utility animate-slide-up-fade { animation: mv3-slide-up-fade var(--dur-slow) var(--ease-standard) both; }
+@utility animate-slide-down-fade { animation: mv3-slide-down-fade var(--dur-slow) var(--ease-standard) both; }
+@utility animate-pop-in { animation: mv3-pop-in var(--dur-base) var(--ease-emphasized) both; }
+@utility animate-rotate-3d-in { animation: mv3-rotate-3d-in var(--dur-slow) var(--ease-emphasized) both; }
+@utility animate-flip-y { animation: mv3-flip-y var(--dur-slow) var(--ease-in-out) both; }
+@utility animate-shake-error { animation: mv3-shake-error 0.45s var(--ease-in-out) both; }
+@utility animate-glow-success { animation: mv3-glow-pulse-success 2.2s var(--ease-in-out) infinite; }
+@utility animate-glow-danger { animation: mv3-glow-pulse-danger 2.2s var(--ease-in-out) infinite; }
+@utility animate-float-gentle { animation: mv3-float-gentle 3.5s var(--ease-in-out) infinite; }
+@utility animate-shine-border { animation: mv3-shine-border 3s var(--ease-in-out) infinite; }
+@utility animate-confetti-burst { animation: mv3-confetti-burst var(--dur-slow) var(--ease-emphasized) both; }
+@utility animate-badge-beacon { animation: mv3-badge-beacon 2s var(--ease-in-out) infinite; }
+@utility animate-modal-backdrop { animation: mv3-modal-backdrop-in var(--dur-base) var(--ease-out) both; }
+@utility animate-modal-content { animation: mv3-modal-content-in var(--dur-base) var(--ease-emphasized) both; }
+@utility animate-sparkle-glow { animation: mv3-sparkle-glow 2.5s var(--ease-in-out) infinite; }
+@utility animate-toast-out { animation: mv3-toast-out var(--dur-base) var(--ease-in) both; }
+@utility animate-star-spin-pop { animation: mv3-star-spin-pop var(--dur-slow) var(--ease-emphasized) both; }
+@utility animate-card-hover-highlight { animation: mv3-card-hover-highlight var(--dur-base) var(--ease-standard) both; }
 
 /* Stagger children entrances (usa tokens com GPU compositing) */
 .stagger-children > * { animation: mv3-fade-in var(--dur-slow) var(--ease-standard) both; will-change: transform, opacity; }
@@ -884,7 +1045,8 @@ html.privacy-mode body::after {
   .mv3-toast,
   .kb-dropzone,
   .kb-card--landed,
-  .kb-column[data-dropping="true"] { animation: none; }
+  .kb-column[data-dropping="true"],
+  [class*="animate-"] { animation: none !important; transition-duration: 0.01ms !important; }
   .kb-card--overlay { transform: none; }
 }
 

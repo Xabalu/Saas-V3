@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { useClients, useNiches, useTemplates } from "@/hooks/use-turso";
+import { useDialogs } from "@/components/app-dialogs";
 import { brl } from "@/lib/utils/currency";
 import {
   Plus,
@@ -17,9 +18,9 @@ export const Route = createFileRoute("/dashboard")({
   head: () => ({
     meta: [
       { title: "Dashboard — SaaS Método V3" },
-      { name: "description", content: "Visão consolidada do funil comercial: faturamento, conversão e atividades." },
-      { property: "og:title", content: "Dashboard Executivo — SaaS Método V3" },
-      { property: "og:description", content: "KPIs comerciais e distribuição do pipeline." },
+      { name: "description", content: "Visão executiva em tempo real: MRR, receita pontual, conversão e atividades do pipeline comercial." },
+      { property: "og:title", content: "Dashboard Executivo" },
+      { property: "og:description", content: "Métricas comerciais e de faturamento em tempo real." },
     ],
   }),
   component: DashboardPage,
@@ -27,15 +28,17 @@ export const Route = createFileRoute("/dashboard")({
 
 /** Conta de 0 até `value` respeitando prefers-reduced-motion. */
 function useCountUp(value: number, duration = 900) {
-  const [display, setDisplay] = useState(value);
+  const safeValue = Number.isFinite(value) ? value : 0;
+  const [display, setDisplay] = useState(safeValue);
   const fromRef = useRef(0);
 
   useEffect(() => {
     const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const target = Number.isFinite(value) ? value : 0;
     const from = fromRef.current;
-    fromRef.current = value;
-    if (reduced || from === value) {
-      setDisplay(value);
+    fromRef.current = target;
+    if (reduced || from === target) {
+      setDisplay(target);
       return;
     }
     let raf = 0;
@@ -43,7 +46,7 @@ function useCountUp(value: number, duration = 900) {
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - t, 3);
-      setDisplay(from + (value - from) * eased);
+      setDisplay(from + (target - from) * eased);
       if (t < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -54,34 +57,57 @@ function useCountUp(value: number, duration = 900) {
 }
 
 function DashboardPage() {
+  const { notify } = useDialogs();
   const { data: clients = [], isLoading: loadingClients } = useClients();
   const { data: niches = [], isLoading: loadingNiches } = useNiches();
   const { data: templates = [], isLoading: loadingTemplates } = useTemplates();
   const loading = loadingClients || loadingNiches || loadingTemplates;
 
-  const leadsAtivos = clients.filter(
-    (c) => c.stage !== "cliente" && c.stage !== "proposta_excluida" && c.stage !== "proposta_recusada"
-  ).length;
-  const ativos = clients.filter((c) => c.stage === "cliente");
-  const pipelineEstimado = clients
-    .filter((c) => c.stage !== "cliente")
-    .reduce((s, c) => s + (c.proposalValue ?? c.estimatedValue ?? 0), 0);
-  // MRR = apenas contratos recorrentes (gestão de tráfego).
-  const mrr = ativos
-    .filter((c) => c.revenueType !== "transactional")
-    .reduce((s, c) => s + (c.closedValue ?? 0), 0);
+  const {
+    leadsAtivos,
+    ativos,
+    pipelineEstimado,
+    mrr,
+    receitaPontualMes,
+    faturamentoMensal,
+    upsellFila,
+    conversao,
+    recent,
+  } = useMemo(() => {
+    const leadsAtivosList = clients.filter(
+      (c) => c.stage !== "cliente" && c.stage !== "proposta_excluida" && c.stage !== "proposta_recusada" && c.stage !== "upsell"
+    );
+    const ativosList = clients.filter((c) => c.stage === "cliente");
+    const pipelineEst = leadsAtivosList.reduce((s, c) => s + (c.proposalValue ?? c.estimatedValue ?? 0), 0);
+    const mrrVal = ativosList
+      .filter((c) => c.revenueType !== "transactional")
+      .reduce((s, c) => s + (c.closedValue ?? 0), 0);
 
-  // Receita pontual (clientes transacionais) faturada no mês corrente — soma como "extra".
-  const monthStart = (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); })();
-  const receitaPontualMes = clients
-    .filter((c) => c.revenueType === "transactional" && (c.oneOffAt ?? c.createdAt) >= monthStart)
-    .reduce((s, c) => s + (c.oneOffValue ?? 0), 0);
-  const faturamentoMensal = mrr;
-  const upsellFila = clients.filter((c) => c.stage === "upsell").length;
-  const conversao = clients.length ? (ativos.length / clients.length) * 100 : 0;
+    const monthStart = (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); })();
+    const receitaPontual = clients
+      .filter((c) => c.revenueType === "transactional" && (c.oneOffAt ?? c.createdAt ?? 0) >= monthStart)
+      .reduce((s, c) => s + (c.oneOffValue ?? 0), 0);
 
-  const recent = [...clients].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
-  const nicheName = (id?: string) => niches.find((n) => n.id === id)?.name;
+    const upsellCount = clients.filter((c) => c.stage === "upsell").length;
+    const convRate = clients.length ? (ativosList.length / clients.length) * 100 : 0;
+    const recentFeed = [...clients]
+      .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
+      .slice(0, 5);
+
+    return {
+      leadsAtivos: leadsAtivosList.length,
+      ativos: ativosList,
+      pipelineEstimado: pipelineEst,
+      mrr: mrrVal,
+      receitaPontualMes: receitaPontual,
+      faturamentoMensal: mrrVal,
+      upsellFila: upsellCount,
+      conversao: convRate,
+      recent: recentFeed,
+    };
+  }, [clients]);
+
+  const nicheName = useCallback((id?: string) => niches.find((n) => n.id === id)?.name, [niches]);
 
 
   return (
@@ -112,6 +138,7 @@ function DashboardPage() {
           </Link>
           <button
             type="button"
+            onClick={() => notify({ title: "Notificações", description: "Não há novas notificações no momento.", tone: "info" })}
             className="tap tip hidden size-11 place-items-center rounded-full border border-[color:var(--border-card)] bg-[color:var(--surface-raised)] text-[color:var(--slate-light)] hover:border-[color:var(--border-glass)] hover:text-[color:var(--gold-accent)] sm:grid"
             data-tip="Sem notificações no momento"
             aria-label="Notificações"
@@ -216,9 +243,9 @@ function DashboardPage() {
                       {nicheName(c.nicheId) && <span className="text-[color:var(--gold-accent)]"> · {nicheName(c.nicheId)}</span>}
                     </div>
                     <div className="mt-1 flex items-center gap-2 text-[11px] text-[color:var(--slate-light)]">
-                      <span className="num-tabular">{brl(c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0)}</span>
+                      <span className="num-tabular">{brl(c.oneOffValue ?? c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0)}</span>
                       <span>·</span>
-                      <span>{new Date(c.updatedAt).toLocaleDateString("pt-BR")}</span>
+                      <span>{new Date(c.updatedAt ?? c.createdAt ?? Date.now()).toLocaleDateString("pt-BR")}</span>
                     </div>
                   </div>
                 </div>

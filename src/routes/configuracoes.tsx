@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Settings, Eye, Presentation, RotateCcw } from "lucide-react";
 import { useSettingsStore, type StartupStagePref } from "@/lib/stores/settings-store";
+import { useDialogs } from "@/components/app-dialogs";
 
 export const Route = createFileRoute("/configuracoes")({
   head: () => ({
@@ -22,6 +23,19 @@ const STARTUP_OPTIONS: { value: StartupStagePref; label: string; desc: string }[
 
 function SettingsPage() {
   const s = useSettingsStore();
+  const { confirm, notify } = useDialogs();
+
+  const handleReset = async () => {
+    const ok = await confirm({
+      title: "Restaurar configurações padrão?",
+      description: "Todas as suas preferências salvas de Modo Cliente e Abertura do Sistema serão redefinidas.",
+      confirmLabel: "Restaurar padrões",
+      tone: "gold",
+    });
+    if (!ok) return;
+    s.reset();
+    notify({ title: "Configurações restauradas", description: "As preferências voltaram aos padrões originais.", tone: "gold" });
+  };
 
   return (
     <div className="mx-auto max-w-[900px] p-4 md:p-6">
@@ -33,7 +47,7 @@ function SettingsPage() {
           <h1 className="font-display text-2xl font-bold md:text-3xl">Configurações</h1>
           <p className="mt-1 text-sm text-[color:var(--slate-light)]">Preferências salvas neste dispositivo.</p>
         </div>
-        <button className="btn-ghost ml-auto inline-flex items-center gap-2" onClick={() => s.reset()}>
+        <button className="btn-ghost ml-auto inline-flex items-center gap-2" onClick={handleReset}>
           <RotateCcw className="size-4" /> Restaurar padrões
         </button>
       </div>
@@ -67,9 +81,10 @@ function SettingsPage() {
             min={5}
             max={120}
             step={5}
+            disabled={!s.clientModeAutoReenable}
             value={s.clientModeDelay}
-            onChange={(e) => s.set("clientModeDelay", Number(e.target.value))}
-            className="mt-3 w-full accent-[color:var(--gold-accent)]"
+            onChange={(e) => s.set("clientModeDelay", Math.max(5, Math.min(120, Number(e.target.value) || 15)))}
+            className="mt-3 w-full accent-[color:var(--gold-accent)] disabled:cursor-not-allowed"
           />
           <div className="mt-1 flex justify-between text-[10px] uppercase tracking-wider text-[color:var(--slate-light)]">
             <span>5s</span><span>120s</span>
@@ -86,7 +101,10 @@ function SettingsPage() {
           {STARTUP_OPTIONS.map((o) => (
             <button
               key={o.value}
-              onClick={() => s.set("startupStage", o.value)}
+              onClick={() => {
+                s.set("startupStage", o.value);
+                notify({ title: "Preferência salva", description: `Abertura definida para: ${o.label}`, tone: "gold" });
+              }}
               aria-pressed={s.startupStage === o.value}
               className={`tap rounded-xl border p-3 text-left transition ${
                 s.startupStage === o.value
@@ -110,6 +128,7 @@ function Toggle({ label, desc, checked, onChange }: { label: string; desc: strin
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={label}
       onClick={() => onChange(!checked)}
       className="tap mt-4 flex w-full items-center gap-4 rounded-xl border border-[color:var(--border-card)] p-4 text-left transition hover:border-[color:var(--border-glass)]"
     >

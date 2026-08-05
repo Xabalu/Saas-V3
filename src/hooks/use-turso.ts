@@ -53,7 +53,6 @@ export function useClients() {
   return useQuery({
     queryKey: queryKeys.clients,
     queryFn: () => getClients(),
-    initialData: [],
     staleTime: 30_000,
     gcTime: 300_000,
   });
@@ -82,7 +81,12 @@ export function useUpdateClient() {
   return useMutation({
     mutationFn: (args: { id: string; patch: Partial<Client>; newHistory?: HistoryEntry[] }) =>
       updateClientFn({ data: args }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.clients }),
+    onSuccess: (_, variables) => {
+      qc.invalidateQueries({ queryKey: queryKeys.clients });
+      if (variables.id) {
+        qc.invalidateQueries({ queryKey: queryKeys.client(variables.id) });
+      }
+    },
   });
 }
 
@@ -101,7 +105,6 @@ export function useNiches() {
   return useQuery({
     queryKey: queryKeys.niches,
     queryFn: () => getNiches(),
-    initialData: [],
     staleTime: 30_000,
     gcTime: 300_000,
   });
@@ -138,7 +141,6 @@ export function usePipelineColumns() {
   return useQuery({
     queryKey: queryKeys.pipelineColumns,
     queryFn: () => getPipelineColumns(),
-    initialData: [],
     staleTime: 30_000,
     gcTime: 300_000,
   });
@@ -159,7 +161,6 @@ export function useTemplates() {
   return useQuery({
     queryKey: queryKeys.templates,
     queryFn: () => getTemplates(),
-    initialData: [],
     staleTime: 30_000,
     gcTime: 300_000,
   });
@@ -187,7 +188,12 @@ export function useUpdateTemplate() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (args: { id: string; patch: Partial<Template> }) => updateTemplateFn({ data: args }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.templates }),
+    onSuccess: (_, variables) => {
+      qc.invalidateQueries({ queryKey: queryKeys.templates });
+      if (variables.id) {
+        qc.invalidateQueries({ queryKey: queryKeys.template(variables.id) });
+      }
+    },
   });
 }
 
@@ -218,7 +224,6 @@ export function usePlanosComerciais() {
   return useQuery({
     queryKey: queryKeys.planosComerciais,
     queryFn: () => getPlanosComerciais(),
-    initialData: [],
     staleTime: 30_000,
     gcTime: 300_000,
   });
