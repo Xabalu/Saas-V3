@@ -156,7 +156,7 @@ function CustomHtmlIframe({ html, className = "" }: { html: string; className?: 
           );
           iframe.style.height = `${height}px`;
         }
-      } catch {}
+      } catch { }
     };
 
     iframe.addEventListener("load", adjustHeight);
@@ -315,18 +315,16 @@ function PropostasV3Page() {
                     key={p.code}
                     type="button"
                     onClick={() => setPlanoCode(p.code)}
-                    className={`hover-lift press group text-left rounded-lg border p-3 transition-all relative ${
-                      active
+                    className={`hover-lift press group text-left rounded-lg border p-3 transition-all relative ${active
                         ? "border-[color:var(--gold-accent)] bg-[color:var(--navy-deep)] shadow-[0_0_0_1px_var(--gold-accent)_inset,var(--shadow-gold)]"
                         : "border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/40 hover:border-[color:var(--border-glass)]"
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <div className={`inline-block rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest ${
-                        active
+                      <div className={`inline-block rounded-md border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-widest ${active
                           ? "border-[color:var(--gold-accent)] text-[color:var(--gold-accent)]"
                           : "border-[color:var(--border-card)] text-[color:var(--slate-light)]"
-                      }`}>{p.code}</div>
+                        }`}>{p.code}</div>
                       {p.isDefault && <span className="text-[9px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Padrão</span>}
                     </div>
 
@@ -443,10 +441,26 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
 
   const startEdit = (p: PlanoComercial) => { setEditingId(p.id!); setDraft({ ...p }); };
 
+  /** Garante um código único (a coluna code tem UNIQUE por owner no banco). */
+  const uniqueCode = (base: string) => {
+    const taken = new Set(planos.map((p) => p.code.trim().toUpperCase()));
+    if (!taken.has(base.trim().toUpperCase())) return base;
+    let n = 2;
+    while (taken.has(`${base} ${n}`.toUpperCase())) n++;
+    return `${base} ${n}`;
+  };
+
   const saveDraft = async () => {
     if (!draft?.id || isPending) return;
     if (!draft.code.trim() || !draft.name.trim()) {
       notify({ title: "Preencha código e nome do plano", tone: "danger" });
+      return;
+    }
+    const duplicated = planos.some(
+      (p) => p.id !== draft.id && p.code.trim().toUpperCase() === draft.code.trim().toUpperCase()
+    );
+    if (duplicated) {
+      notify({ title: "Já existe um plano com este código", description: draft.code, tone: "danger" });
       return;
     }
     setIsPending(true);
@@ -470,7 +484,7 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
       const id = crypto.randomUUID();
       const newPlanPayload: PlanoComercial = {
         id,
-        code: `PLANO ${String(order + 1).padStart(2, "0")}`,
+        code: uniqueCode(`PLANO ${String(order + 1).padStart(2, "0")}`),
         name: "Novo Plano V3",
         subtitle: "Unidade Individual",
         variant: "absoluto",
@@ -502,7 +516,7 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
       const { id: _omit, ...rest } = p;
       await createPlanoMut.mutateAsync({
         ...rest,
-        code: `${p.code} CÓPIA`,
+        code: uniqueCode(`${p.code} CÓPIA`),
         order,
         isDefault: false,
       } as PlanoComercial);
@@ -513,6 +527,7 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
       setIsPending(false);
     }
   };
+
 
   const movePlan = async (p: PlanoComercial, dir: -1 | 1) => {
     if (isPending) return;
