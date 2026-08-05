@@ -41,16 +41,18 @@ const STATUS_DOC = ["Tabela Oficial V3", "Proposta em Análise", "Versão Prelim
 
 const DEFAULT_CODE = "PLANO 01";
 
-/** Remove scripts/handlers inline e tags de documento global de um HTML colado/importado antes de renderizar (DOMParser seguro). */
+/** Sanitiza HTML colado/importado mantendo estilos, cabeçalhos, fontes e layout, removendo apenas tags de risco (script, embed, etc). */
 function sanitizeHtml(html: string): string {
   if (!html || typeof window === "undefined" || typeof DOMParser === "undefined") return html || "";
   try {
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, "text/html");
 
-    const dangerousTags = doc.querySelectorAll("script, iframe, object, embed");
+    // Remove apenas elementos com potencial risco de execução de código
+    const dangerousTags = doc.querySelectorAll("script, iframe, object, embed, applet");
     dangerousTags.forEach((el) => el.remove());
 
+    // Remove atributos de eventos inline (on*, javascript:)
     const allElements = doc.querySelectorAll("*");
     allElements.forEach((el) => {
       Array.from(el.attributes).forEach((attr) => {
@@ -60,7 +62,14 @@ function sanitizeHtml(html: string): string {
       });
     });
 
-    return doc.body.innerHTML.trim();
+    const headStyles = doc.head ? doc.head.innerHTML.trim() : "";
+    const bodyContent = doc.body ? doc.body.innerHTML.trim() : "";
+
+    if (headStyles) {
+      return `<head>${headStyles}</head>\n<body>${bodyContent}</body>`;
+    }
+
+    return bodyContent;
   } catch {
     return html || "";
   }
@@ -127,24 +136,56 @@ export const HTML_TOKENS = [
   "empresa", "preco", "taxa_setup", "verba_total",
 ];
 
-/** Iframe isolado (srcDoc) para renderizar HTML customizado sem vazar CSS para a interface. */
+/** Iframe isolado (srcDoc) para renderizar HTML customizado com suporte total a estilos, CSS, fontes e layout. */
 function CustomHtmlIframe({ html, className = "" }: { html: string; className?: string }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const fullDoc = useMemo(() => {
-    return `<!DOCTYPE html>
-<html>
+    const isFullDoc = /^\s*<!DOCTYPE|^\s*<html/i.test(html);
+    const fontPreloads = `
+      <link rel="preconnect" href="https://fonts.googleapis.com">
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+      <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Hind:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=Montserrat:wght@300;400;500;600;700;800&family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+      <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        html, body {
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+      </style>
+    `;
+
+    if (isFullDoc) {
+      if (/<head>/i.test(html)) {
+        return html.replace(/<head>/i, `<head>${fontPreloads}`);
+      }
+      return html;
+    }
+
+    // Se possui tags <head> separadas produzidas pelo sanitizeHtml
+    if (/<head>[\s\S]*<\/head>/i.test(html)) {
+      const headContent = html.match(/<head>([\s\S]*)<\/head>/i)?.[1] || "";
+      const bodyContent = html.replace(/<head>[\s\S]*<\/head>/i, "").replace(/<\/?body>/g, "");
+      return `<!DOCTYPE html>
+<html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <style>
-    html, body {
-      margin: 0;
-      padding: 0;
-      background: #ffffff;
-      color: #0f172a;
-      box-sizing: border-box;
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  ${fontPreloads}
+  ${headContent}
+</head>
+<body>
+  ${bodyContent}
+</body>
+</html>`;
     }
-  </style>
+
+    return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  ${fontPreloads}
 </head>
 <body>
   ${html}
