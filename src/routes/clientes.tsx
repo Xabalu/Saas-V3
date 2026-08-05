@@ -112,7 +112,7 @@ function ClientDetail({ client, onClose, columns }: { client: Client; onClose: (
           <section className="mt-6">
             <h4 className="mb-2 font-display text-xs font-bold uppercase tracking-widest text-[color:var(--slate-light)]">Trilha de Auditoria</h4>
             <div className="space-y-2">
-              {client.history.slice().reverse().map((h, i) => (
+              {(client.history ?? []).slice().reverse().map((h, i) => (
                 <div key={i} className="rounded-md border border-[color:var(--border-card)] bg-[color:var(--navy-deep)] p-3 text-xs">
                   <div className="mb-1 flex items-center justify-between text-[10px] text-[color:var(--slate-light)]">
                     <span>{new Date(h.at).toLocaleString("pt-BR")}</span>
@@ -126,7 +126,7 @@ function ClientDetail({ client, onClose, columns }: { client: Client; onClose: (
                   )}
                 </div>
               ))}
-              {client.history.length === 0 && <p className="text-xs text-[color:var(--slate-light)]">Sem histórico.</p>}
+              {(!client.history || client.history.length === 0) && <p className="text-xs text-[color:var(--slate-light)]">Sem histórico.</p>}
             </div>
           </section>
         </div>

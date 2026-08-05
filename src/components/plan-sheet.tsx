@@ -66,9 +66,18 @@ function EditableMoney({
       className={className}
       value={editable ? brlRaw(value) : brl(value)}
       onChange={(txt) => {
-        const cleaned = txt.replace(/[^\d,-]/g, "").replace(/\./g, "").replace(",", ".");
+        if (!txt || !txt.trim()) {
+          onChange?.(0);
+          return;
+        }
+        let cleaned = txt.replace(/[^\d.,-]/g, "").trim();
+        if (cleaned.includes(",") && cleaned.includes(".")) {
+          cleaned = cleaned.replace(/\./g, "").replace(",", ".");
+        } else if (cleaned.includes(",")) {
+          cleaned = cleaned.replace(",", ".");
+        }
         const n = parseFloat(cleaned);
-        onChange?.(Number.isFinite(n) ? n : 0);
+        onChange?.(Number.isFinite(n) ? Math.max(0, n) : 0);
       }}
     />
   );

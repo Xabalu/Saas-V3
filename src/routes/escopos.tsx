@@ -43,7 +43,7 @@ const DEFAULT_CODE = "PLANO 01";
 
 /** Remove scripts/handlers inline e tags de documento global de um HTML colado/importado antes de renderizar (DOMParser seguro). */
 function sanitizeHtml(html: string): string {
-  if (!html || typeof window === "undefined") return "";
+  if (!html || typeof window === "undefined" || typeof DOMParser === "undefined") return html || "";
   try {
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, "text/html");
@@ -62,7 +62,7 @@ function sanitizeHtml(html: string): string {
 
     return doc.body.innerHTML.trim();
   } catch {
-    return "";
+    return html || "";
   }
 }
 
@@ -73,7 +73,7 @@ function applyTokens(
 ): string {
   const { plano: p } = ctx;
   const verbaTotal = p.combustivelGoogle + p.combustivelMeta;
-  const map: Record<string, string> = {
+  const rawMap: Record<string, string> = {
     // Cliente
     cliente: ctx.cliente || "—",
     nome_cliente: ctx.cliente || "—",
@@ -108,7 +108,17 @@ function applyTokens(
     verbaTotal: brl(verbaTotal),
     verba_total: brl(verbaTotal),
   };
-  return html.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in map ? map[k] : m));
+
+  const map: Record<string, string> = {};
+  for (const [k, v] of Object.entries(rawMap)) {
+    map[k] = v;
+    map[k.toLowerCase()] = v;
+  }
+
+  return html.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (m, k: string) => {
+    const key = k.toLowerCase();
+    return key in map ? map[key] : m;
+  });
 }
 
 export const HTML_TOKENS = [
@@ -146,6 +156,8 @@ function CustomHtmlIframe({ html, className = "" }: { html: string; className?: 
     const iframe = iframeRef.current;
     if (!iframe) return;
 
+    let observer: MutationObserver | null = null;
+
     const adjustHeight = () => {
       try {
         if (iframe.contentWindow && iframe.contentDocument?.body) {
@@ -160,10 +172,20 @@ function CustomHtmlIframe({ html, className = "" }: { html: string; className?: 
     };
 
     iframe.addEventListener("load", adjustHeight);
-    const timer = setTimeout(adjustHeight, 250);
+
+    const timers = [50, 150, 350, 800, 1500].map((ms) => setTimeout(adjustHeight, ms));
+
+    try {
+      if (iframe.contentDocument?.body) {
+        observer = new MutationObserver(adjustHeight);
+        observer.observe(iframe.contentDocument.body, { childList: true, subtree: true, attributes: true });
+      }
+    } catch { }
+
     return () => {
       iframe.removeEventListener("load", adjustHeight);
-      clearTimeout(timer);
+      timers.forEach(clearTimeout);
+      if (observer) observer.disconnect();
     };
   }, [fullDoc]);
 
@@ -452,6 +474,9 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
 
   const saveDraft = async () => {
     if (!draft?.id || isPending) return;
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     if (!draft.code.trim() || !draft.name.trim()) {
       notify({ title: "Preencha código e nome do plano", tone: "danger" });
       return;
@@ -831,7 +856,6 @@ function PlanSheetEditor({
         <div className="a4-scroll min-w-0 flex-1 overflow-auto bg-[color:var(--navy-deep)] p-6">
           {draft.useCustomHtml && draft.customHtml?.trim() ? (
             <CustomHtmlIframe
-              key={draft.customHtml}
               html={sanitizeHtml(
                 applyTokens(draft.customHtml, {
                   plano: draft,
@@ -876,11 +900,98 @@ function PlanSheetEditor({
                 </PlanField>
                 <PlanField label="Tagline"><input className="input-field" value={draft.tagline} onChange={(e) => setDraft({ ...draft, tagline: e.target.value })} /></PlanField>
                 <div className="grid grid-cols-2 gap-2">
-                  <PlanField label="Mensalidade (R$)"><input type="number" min={0} className="input-field" value={draft.price} onChange={(e) => setDraft({ ...draft, price: Math.max(0, Number(e.target.value) || 0) })} /></PlanField>
-                  <PlanField label="Setup (R$)"><input type="number" min={0} className="input-field" value={draft.setup} onChange={(e) => setDraft({ ...draft, setup: Math.max(0, Number(e.target.value) || 0) })} /></PlanField>
-                  <PlanField label="Assessoria (R$)"><input type="number" min={0} className="input-field" value={draft.assessoria} onChange={(e) => setDraft({ ...draft, assessoria: Math.max(0, Number(e.target.value) || 0) })} /></PlanField>
-                  <PlanField label="Verba Google (R$)"><input type="number" min={0} className="input-field" value={draft.combustivelGoogle} onChange={(e) => setDraft({ ...draft, combustivelGoogle: Math.max(0, Number(e.target.value) || 0) })} /></PlanField>
-                  <PlanField label="Verba Meta (R$)"><input type="number" min={0} className="input-field" value={draft.combustivelMeta} onChange={(e) => setDraft({ ...draft, combustivelMeta: Math.max(0, Number(e.target.value) || 0) })} /></PlanField>
+                  <PlanField label="Mensalidade (R$)">
+                    <input
+                      type="number"
+                      min={0}
+                      className="input-field"
+                      value={draft.price}
+                      onChange={(e) => {
+                        const price = Math.max(0, Number(e.target.value) || 0);
+                        const next = { ...draft, price };
+                        if (next.doc?.rows && next.doc.rows.length >= 4) {
+                          const rows = [...next.doc.rows];
+                          rows[3] = { ...rows[3], valor: price };
+                          next.doc = { ...next.doc, rows };
+                        }
+                        setDraft(next);
+                      }}
+                    />
+                  </PlanField>
+                  <PlanField label="Setup (R$)">
+                    <input
+                      type="number"
+                      min={0}
+                      className="input-field"
+                      value={draft.setup}
+                      onChange={(e) => {
+                        const setup = Math.max(0, Number(e.target.value) || 0);
+                        const next = { ...draft, setup };
+                        if (next.doc?.rows && next.doc.rows.length >= 1) {
+                          const rows = [...next.doc.rows];
+                          rows[0] = { ...rows[0], valor: setup };
+                          next.doc = { ...next.doc, rows };
+                        }
+                        setDraft(next);
+                      }}
+                    />
+                  </PlanField>
+                  <PlanField label="Assessoria (R$)">
+                    <input
+                      type="number"
+                      min={0}
+                      className="input-field"
+                      value={draft.assessoria}
+                      onChange={(e) => {
+                        const assessoria = Math.max(0, Number(e.target.value) || 0);
+                        const next = { ...draft, assessoria };
+                        if (next.doc?.rows && next.doc.rows.length >= 2) {
+                          const rows = [...next.doc.rows];
+                          rows[1] = { ...rows[1], valor: assessoria };
+                          next.doc = { ...next.doc, rows };
+                        }
+                        setDraft(next);
+                      }}
+                    />
+                  </PlanField>
+                  <PlanField label="Verba Google (R$)">
+                    <input
+                      type="number"
+                      min={0}
+                      className="input-field"
+                      value={draft.combustivelGoogle}
+                      onChange={(e) => {
+                        const combustivelGoogle = Math.max(0, Number(e.target.value) || 0);
+                        const next = { ...draft, combustivelGoogle };
+                        if (next.doc?.rows && next.doc.rows.length >= 3) {
+                          const rows = [...next.doc.rows];
+                          const totalVerba = combustivelGoogle + next.combustivelMeta;
+                          rows[2] = { ...rows[2], valor: totalVerba };
+                          next.doc = { ...next.doc, rows };
+                        }
+                        setDraft(next);
+                      }}
+                    />
+                  </PlanField>
+                  <PlanField label="Verba Meta (R$)">
+                    <input
+                      type="number"
+                      min={0}
+                      className="input-field"
+                      value={draft.combustivelMeta}
+                      onChange={(e) => {
+                        const combustivelMeta = Math.max(0, Number(e.target.value) || 0);
+                        const next = { ...draft, combustivelMeta };
+                        if (next.doc?.rows && next.doc.rows.length >= 3) {
+                          const rows = [...next.doc.rows];
+                          const totalVerba = next.combustivelGoogle + combustivelMeta;
+                          rows[2] = { ...rows[2], valor: totalVerba };
+                          next.doc = { ...next.doc, rows };
+                        }
+                        setDraft(next);
+                      }}
+                    />
+                  </PlanField>
                 </div>
                 <label className="flex items-center gap-2 text-xs">
                   <input type="checkbox" className="size-4 accent-[color:var(--gold-accent)]" checked={!!draft.multi} onChange={(e) => setDraft({ ...draft, multi: e.target.checked })} />
