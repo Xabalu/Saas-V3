@@ -229,13 +229,10 @@ export function usePlanosComerciais() {
   return useQuery({
     queryKey: queryKeys.planosComerciais,
     queryFn: () => getPlanosComerciais(),
-<<<<<<< HEAD
-=======
     initialData: [],
     // Sem isto o React Query considera o array vazio como dado "fresco"
     // durante o staleTime e nunca busca os planos reais no banco.
     initialDataUpdatedAt: 0,
->>>>>>> c620d2a33240c873d35cfd39e6a5e9bba304370a
     staleTime: 30_000,
     gcTime: 300_000,
   });
