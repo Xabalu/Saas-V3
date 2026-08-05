@@ -80,42 +80,71 @@ function applyTokens(
   html: string,
   ctx: { plano: PlanoComercial; cliente: string; data: string; nivel: string; status: string }
 ): string {
+  if (!html) return "";
   const { plano: p } = ctx;
-  const verbaTotal = p.combustivelGoogle + p.combustivelMeta;
+  const verbaTotal = (Number(p.combustivelGoogle) || 0) + (Number(p.combustivelMeta) || 0);
+  const mensalidadeCalculada = (Number(p.price) || 0) > 0 
+    ? Number(p.price) 
+    : (Number(p.assessoria) || 0) + verbaTotal;
+
   const rawMap: Record<string, string> = {
-    // Cliente
+    // Cliente / Empresa
     cliente: ctx.cliente || "—",
     nome_cliente: ctx.cliente || "—",
     empresa: ctx.cliente || "—",
-    // Data & Nível
+    // Data & Nível & Status
     data: ctx.data,
     data_emissao: ctx.data,
+    "data-emissao": ctx.data,
     nivel: ctx.nivel,
     nivel_acesso: ctx.nivel,
+    "nivel-acesso": ctx.nivel,
     status: ctx.status,
     status_doc: ctx.status,
-    // Plano
+    "status-doc": ctx.status,
+    // Plano e Foco
     codigo: p.code,
     plano_codigo: p.code,
+    "plano-codigo": p.code,
     nome: p.name,
     plano_nome: p.name,
+    "plano-nome": p.name,
     subtitulo: p.subtitle,
     tagline: p.tagline,
+    foco: p.tagline,
+    foco_estrategico: p.tagline,
+    "foco-estrategico": p.tagline,
     plataforma: p.variant === "google" ? "Google Ads" : p.variant === "meta" ? "Meta Ads" : "Google + Meta",
+    variante: p.variant === "google" ? "Google Ads" : p.variant === "meta" ? "Meta Ads" : "Google + Meta",
     multi: p.multi ? "Sim" : "Não",
-    // Valores
-    mensalidade: brl(p.price),
-    preco: brl(p.price),
-    valor_mensal: brl(p.price),
+    multiunidade: p.multi ? "Sim" : "Não",
+    // Valores numéricos formatados em BRL
+    mensalidade: brl(mensalidadeCalculada),
+    preco: brl(mensalidadeCalculada),
+    valor_mensal: brl(mensalidadeCalculada),
+    "valor-mensal": brl(mensalidadeCalculada),
+    total_mensal: brl(mensalidadeCalculada),
+    "total-mensal": brl(mensalidadeCalculada),
+    mesa_corrente: brl(mensalidadeCalculada),
+    "mesa-corrente": brl(mensalidadeCalculada),
+    investimento_total: brl(mensalidadeCalculada),
     setup: brl(p.setup),
     taxa_setup: brl(p.setup),
+    "taxa-setup": brl(p.setup),
     assessoria: brl(p.assessoria),
     verbaGoogle: brl(p.combustivelGoogle),
     verba_google: brl(p.combustivelGoogle),
+    "verba-google": brl(p.combustivelGoogle),
+    combustivel_google: brl(p.combustivelGoogle),
     verbaMeta: brl(p.combustivelMeta),
     verba_meta: brl(p.combustivelMeta),
+    "verba-meta": brl(p.combustivelMeta),
+    combustivel_meta: brl(p.combustivelMeta),
     verbaTotal: brl(verbaTotal),
     verba_total: brl(verbaTotal),
+    "verba-total": brl(verbaTotal),
+    combustivel_total: brl(verbaTotal),
+    verba: brl(verbaTotal),
   };
 
   const map: Record<string, string> = {};
@@ -124,16 +153,16 @@ function applyTokens(
     map[k.toLowerCase()] = v;
   }
 
-  return html.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (m, k: string) => {
+  return html.replace(/\{\{\s*([a-zA-Z0-9_\-]+)\s*\}\}/g, (m, k: string) => {
     const key = k.toLowerCase();
     return key in map ? map[key] : m;
   });
 }
 
 export const HTML_TOKENS = [
-  "cliente", "data", "nivel", "status", "codigo", "nome", "subtitulo", "tagline",
+  "cliente", "data", "nivel", "status", "codigo", "nome", "subtitulo", "tagline", "foco",
   "plataforma", "multi", "mensalidade", "setup", "assessoria", "verbaGoogle", "verbaMeta", "verbaTotal",
-  "empresa", "preco", "taxa_setup", "verba_total",
+  "empresa", "preco", "taxa_setup", "verba_google", "verba_meta", "verba_total", "total_mensal", "mesa_corrente"
 ];
 
 /** Iframe isolado (srcDoc) para renderizar HTML customizado com suporte total a estilos, CSS, fontes e layout. */
@@ -941,21 +970,20 @@ function PlanSheetEditor({
                 </PlanField>
                 <PlanField label="Tagline"><input className="input-field" value={draft.tagline} onChange={(e) => setDraft({ ...draft, tagline: e.target.value })} /></PlanField>
                 <div className="grid grid-cols-2 gap-2">
-                  <PlanField label="Mensalidade (R$)">
+                  <PlanField label="Mensalidade Total (R$)">
                     <input
                       type="number"
                       min={0}
-                      className="input-field"
+                      className="input-field font-bold text-[color:var(--gold-accent)]"
                       value={draft.price}
                       onChange={(e) => {
                         const price = Math.max(0, Number(e.target.value) || 0);
-                        const next = { ...draft, price };
-                        if (next.doc?.rows && next.doc.rows.length >= 4) {
-                          const rows = [...next.doc.rows];
+                        const currentDoc = resolveDoc(draft);
+                        const rows = [...currentDoc.rows];
+                        if (rows.length >= 4) {
                           rows[3] = { ...rows[3], valor: price };
-                          next.doc = { ...next.doc, rows };
                         }
-                        setDraft(next);
+                        setDraft({ ...draft, price, doc: { ...currentDoc, rows } });
                       }}
                     />
                   </PlanField>
@@ -967,13 +995,12 @@ function PlanSheetEditor({
                       value={draft.setup}
                       onChange={(e) => {
                         const setup = Math.max(0, Number(e.target.value) || 0);
-                        const next = { ...draft, setup };
-                        if (next.doc?.rows && next.doc.rows.length >= 1) {
-                          const rows = [...next.doc.rows];
+                        const currentDoc = resolveDoc(draft);
+                        const rows = [...currentDoc.rows];
+                        if (rows.length >= 1) {
                           rows[0] = { ...rows[0], valor: setup };
-                          next.doc = { ...next.doc, rows };
                         }
-                        setDraft(next);
+                        setDraft({ ...draft, setup, doc: { ...currentDoc, rows } });
                       }}
                     />
                   </PlanField>
@@ -985,13 +1012,15 @@ function PlanSheetEditor({
                       value={draft.assessoria}
                       onChange={(e) => {
                         const assessoria = Math.max(0, Number(e.target.value) || 0);
-                        const next = { ...draft, assessoria };
-                        if (next.doc?.rows && next.doc.rows.length >= 2) {
-                          const rows = [...next.doc.rows];
+                        const totalVerba = (Number(draft.combustivelGoogle) || 0) + (Number(draft.combustivelMeta) || 0);
+                        const price = assessoria + totalVerba;
+                        const currentDoc = resolveDoc(draft);
+                        const rows = [...currentDoc.rows];
+                        if (rows.length >= 4) {
                           rows[1] = { ...rows[1], valor: assessoria };
-                          next.doc = { ...next.doc, rows };
+                          rows[3] = { ...rows[3], valor: price };
                         }
-                        setDraft(next);
+                        setDraft({ ...draft, assessoria, price, doc: { ...currentDoc, rows } });
                       }}
                     />
                   </PlanField>
@@ -1003,14 +1032,15 @@ function PlanSheetEditor({
                       value={draft.combustivelGoogle}
                       onChange={(e) => {
                         const combustivelGoogle = Math.max(0, Number(e.target.value) || 0);
-                        const next = { ...draft, combustivelGoogle };
-                        if (next.doc?.rows && next.doc.rows.length >= 3) {
-                          const rows = [...next.doc.rows];
-                          const totalVerba = combustivelGoogle + next.combustivelMeta;
+                        const totalVerba = combustivelGoogle + (Number(draft.combustivelMeta) || 0);
+                        const price = (Number(draft.assessoria) || 0) + totalVerba;
+                        const currentDoc = resolveDoc(draft);
+                        const rows = [...currentDoc.rows];
+                        if (rows.length >= 4) {
                           rows[2] = { ...rows[2], valor: totalVerba };
-                          next.doc = { ...next.doc, rows };
+                          rows[3] = { ...rows[3], valor: price };
                         }
-                        setDraft(next);
+                        setDraft({ ...draft, combustivelGoogle, price, doc: { ...currentDoc, rows } });
                       }}
                     />
                   </PlanField>
@@ -1022,14 +1052,15 @@ function PlanSheetEditor({
                       value={draft.combustivelMeta}
                       onChange={(e) => {
                         const combustivelMeta = Math.max(0, Number(e.target.value) || 0);
-                        const next = { ...draft, combustivelMeta };
-                        if (next.doc?.rows && next.doc.rows.length >= 3) {
-                          const rows = [...next.doc.rows];
-                          const totalVerba = next.combustivelGoogle + combustivelMeta;
+                        const totalVerba = (Number(draft.combustivelGoogle) || 0) + combustivelMeta;
+                        const price = (Number(draft.assessoria) || 0) + totalVerba;
+                        const currentDoc = resolveDoc(draft);
+                        const rows = [...currentDoc.rows];
+                        if (rows.length >= 4) {
                           rows[2] = { ...rows[2], valor: totalVerba };
-                          next.doc = { ...next.doc, rows };
+                          rows[3] = { ...rows[3], valor: price };
                         }
-                        setDraft(next);
+                        setDraft({ ...draft, combustivelMeta, price, doc: { ...currentDoc, rows } });
                       }}
                     />
                   </PlanField>
