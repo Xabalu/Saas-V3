@@ -75,6 +75,46 @@ function sanitizeHtml(html: string): string {
   }
 }
 
+/** Detecta a plataforma de anúncios com base no conteúdo HTML importado/colado. */
+function detectPlatformFromHtml(html: string): PlanoVariant | null {
+  if (!html || typeof html !== "string") return null;
+  const lower = html.toLowerCase();
+  const hasMeta = lower.includes("meta ads") || lower.includes("instagram") || lower.includes("facebook") || lower.includes("verbameta") || lower.includes("verba_meta") || lower.includes("verba-meta");
+  const hasGoogle = lower.includes("google ads") || lower.includes("rede de pesquisa") || lower.includes("pmax") || lower.includes("verbagoogle") || lower.includes("verba_google") || lower.includes("verba-google");
+
+  if (hasMeta && hasGoogle) return "absoluto";
+  if (hasMeta && !hasGoogle) return "meta";
+  if (hasGoogle && !hasMeta) return "google";
+  return null;
+}
+
+/** Aplica o HTML no draft ajustando automaticamente a variante e as verbas ativas. */
+function applyHtmlWithAutoVariant(currentDraft: PlanoComercial, text: string, fileName?: string): PlanoComercial {
+  const detectedVariant = detectPlatformFromHtml(text);
+  const variant = detectedVariant || currentDraft.variant;
+  const combustivelGoogle = variant === "meta" ? 0 : (Number(currentDraft.combustivelGoogle) || 0);
+  const combustivelMeta = variant === "google" ? 0 : (Number(currentDraft.combustivelMeta) || 0);
+  const totalVerba = combustivelGoogle + combustivelMeta;
+  const price = (Number(currentDraft.assessoria) || 0) + totalVerba;
+  const currentDoc = resolveDoc(currentDraft);
+  const rows = [...currentDoc.rows];
+  if (rows.length >= 4) {
+    rows[2] = { ...rows[2], valor: totalVerba };
+    rows[3] = { ...rows[3], valor: price };
+  }
+  return {
+    ...currentDraft,
+    customHtml: text,
+    useCustomHtml: text.trim().length > 0,
+    ...(fileName !== undefined ? { htmlFileName: fileName } : {}),
+    variant,
+    combustivelGoogle,
+    combustivelMeta,
+    price,
+    doc: { ...currentDoc, rows }
+  };
+}
+
 /** Substitui os tokens {{campo}} do HTML personalizado pelos dados do plano/cliente. */
 function applyTokens(
   html: string,
@@ -87,6 +127,18 @@ function applyTokens(
   const verbaTotal = cGoogle + cMeta;
   const assessoria = Number(p.assessoria) || 0;
   const mensalidadeCalculada = assessoria + verbaTotal;
+
+  const verbaDescricao = p.variant === "google"
+    ? `Google: ${brl(cGoogle)}`
+    : p.variant === "meta"
+      ? `Meta: ${brl(cMeta)}`
+      : `Google: ${brl(cGoogle)} | Meta: ${brl(cMeta)}`;
+
+  const detalheVerba = p.variant === "google"
+    ? `Google Ads (Google: ${brl(cGoogle)})`
+    : p.variant === "meta"
+      ? `Meta Ads (Meta: ${brl(cMeta)})`
+      : `Google + Meta (Google: ${brl(cGoogle)} | Meta: ${brl(cMeta)})`;
 
   const rawMap: Record<string, string> = {
     // Cliente / Empresa
@@ -128,6 +180,10 @@ function applyTokens(
     "total-mensal": brl(mensalidadeCalculada),
     mesa_corrente: brl(mensalidadeCalculada),
     "mesa-corrente": brl(mensalidadeCalculada),
+    mesaCorrente: brl(mensalidadeCalculada),
+    mesaCorrenteMinima: brl(mensalidadeCalculada),
+    mesa_corrente_minima: brl(mensalidadeCalculada),
+    "mesa-corrente-minima": brl(mensalidadeCalculada),
     investimento_total: brl(mensalidadeCalculada),
     setup: brl(p.setup),
     taxa_setup: brl(p.setup),
@@ -146,6 +202,15 @@ function applyTokens(
     "verba-total": brl(verbaTotal),
     combustivel_total: brl(verbaTotal),
     verba: brl(verbaTotal),
+    detalheVerba,
+    detalhe_verba: detalheVerba,
+    "detalhe-verba": detalheVerba,
+    verbaDetalhe: detalheVerba,
+    verba_detalhe: detalheVerba,
+    verbaDescricao: verbaDescricao,
+    verba_descricao: verbaDescricao,
+    "verba-descricao": verbaDescricao,
+    combustivel_descricao: verbaDescricao,
   };
 
   const map: Record<string, string> = {};
@@ -163,7 +228,7 @@ function applyTokens(
 export const HTML_TOKENS = [
   "cliente", "data", "nivel", "status", "codigo", "nome", "subtitulo", "tagline", "foco",
   "plataforma", "multi", "mensalidade", "setup", "assessoria", "verbaGoogle", "verbaMeta", "verbaTotal",
-  "empresa", "preco", "taxa_setup", "verba_google", "verba_meta", "verba_total", "total_mensal", "mesa_corrente"
+  "detalheVerba", "empresa", "preco", "taxa_setup", "verba_google", "verba_meta", "verba_total", "total_mensal", "mesa_corrente"
 ];
 
 /** Iframe isolado (srcDoc) para renderizar HTML customizado com suporte total a estilos, CSS, fontes e layout. */
@@ -647,7 +712,7 @@ function ManagePlanosModal({ onClose }: { onClose: () => void }) {
     if (!draft) return;
     try {
       const text = await file.text();
-      setDraft({ ...draft, customHtml: text, htmlFileName: file.name, useCustomHtml: true });
+      setDraft(applyHtmlWithAutoVariant(draft, text, file.name));
       notify({ title: "HTML importado", description: file.name, tone: "success" });
     } catch {
       notify({ title: "Erro ao ler arquivo HTML", tone: "danger" });
@@ -882,7 +947,7 @@ function PlanSheetEditor({
         notify({ title: "Área de transferência vazia", tone: "danger" });
         return;
       }
-      setDraft({ ...draft, customHtml: text, useCustomHtml: true });
+      setDraft(applyHtmlWithAutoVariant(draft, text));
       notify({ title: "HTML colado com sucesso", tone: "success" });
     } catch {
       notify({
@@ -1125,7 +1190,7 @@ function PlanSheetEditor({
                 spellCheck={false}
                 placeholder={'<h1>{{nome}}</h1><p>Cliente: {{cliente}} — {{mensalidade}}/mês</p>'}
                 value={draft.customHtml ?? ""}
-                onChange={(e) => setDraft({ ...draft, customHtml: e.target.value, useCustomHtml: e.target.value.trim().length > 0 ? draft.useCustomHtml : false })}
+                onChange={(e) => setDraft(applyHtmlWithAutoVariant(draft, e.target.value))}
               />
               <label className="mt-2 flex items-center gap-2 text-xs">
                 <input
