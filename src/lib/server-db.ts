@@ -33,6 +33,9 @@ import {
 // CLIENTS
 // ---------------------------------------------------------------------------
 export const getClients = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    await turso.execute("ALTER TABLE clients ADD COLUMN account_data TEXT;");
+  } catch {}
   const rs = await turso.execute(
     `SELECT *, (SELECT json_group_array(json_object('id',id,'operator',operator,'action',action,'from_stage',from_stage,'to_stage',to_stage,'at',at,'delta',delta)) FROM client_history WHERE client_id = clients.id ORDER BY at DESC) as history FROM clients ORDER BY "order" ASC`
   );
@@ -60,8 +63,8 @@ export const createClient = createServerFn({ method: "POST" })
     const id = generateId();
     const now = new Date().toISOString();
     await turso.execute({
-      sql: `INSERT INTO clients (id, owner_id, name, company, whatsapp, email, cpf_cnpj, city, uf, stage, niche_id, "order", estimated_value, proposal_value, closed_value, revenue_type, lifecycle_stage, one_off_value, one_off_service, one_off_at, upsell_due_at, responsible, reason, created_at, updated_at)
-            VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO clients (id, owner_id, name, company, whatsapp, email, cpf_cnpj, city, uf, stage, niche_id, "order", estimated_value, proposal_value, closed_value, revenue_type, lifecycle_stage, one_off_value, one_off_service, one_off_at, upsell_due_at, responsible, reason, account_data, created_at, updated_at)
+            VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id, data.name, data.company ?? null, data.whatsapp ?? null, data.email ?? null, data.cpfCnpj ?? null,
         data.city ?? null, data.uf ?? null, data.stage, data.nicheId ? String(data.nicheId) : null, data.order,
@@ -70,7 +73,9 @@ export const createClient = createServerFn({ method: "POST" })
         data.oneOffValue ?? null, data.oneOffService ?? null,
         data.oneOffAt ? new Date(data.oneOffAt).toISOString() : null,
         data.upsellDueAt ? new Date(data.upsellDueAt).toISOString() : null,
-        data.responsible ?? null, data.reason ?? null, now, now,
+        data.responsible ?? null, data.reason ?? null,
+        data.accountData ? JSON.stringify(data.accountData) : null,
+        now, now,
       ],
     });
     // Insert history entries
@@ -112,6 +117,10 @@ export const updateClient = createServerFn({ method: "POST" })
     if (patch.upsellDueAt !== undefined) { sets.push("upsell_due_at = ?"); args.push(patch.upsellDueAt ? new Date(patch.upsellDueAt).toISOString() : null); }
     if (patch.responsible !== undefined) { sets.push("responsible = ?"); args.push(patch.responsible); }
     if (patch.reason !== undefined) { sets.push("reason = ?"); args.push(patch.reason); }
+    if (patch.accountData !== undefined) {
+      sets.push("account_data = ?");
+      args.push(patch.accountData ? JSON.stringify(patch.accountData) : null);
+    }
 
     sets.push("updated_at = ?");
     args.push(new Date().toISOString());

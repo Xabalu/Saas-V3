@@ -35,10 +35,10 @@ import { maskCpfCnpj, maskWhatsapp } from "@/lib/utils/mask";
 export const Route = createFileRoute("/progresso")({
   head: () => ({
     meta: [
-      { title: "Funil Comercial — SaaS Método V3" },
+      { title: "Leads V3 — Funil Comercial — SaaS Método V3" },
       { name: "description", content: "Pipeline Kanban com 8 estágios, arraste e ações rápidas." },
-      { property: "og:title", content: "Funil Comercial" },
-      { property: "og:description", content: "Pipeline Kanban comercial completo." },
+      { property: "og:title", content: "Leads V3 — Funil Comercial" },
+      { property: "og:description", content: "Pipeline Kanban comercial de Leads V3." },
     ],
   }),
   component: ProgressoPage,

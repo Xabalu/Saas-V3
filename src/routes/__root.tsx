@@ -18,6 +18,7 @@ import {
   Sun,
   Moon,
   User,
+  Users,
   Sparkles,
   PanelLeftOpen,
   ChevronRight,
@@ -116,7 +117,8 @@ function RootShell({ children }: { children: ReactNode }) {
 
 const NAV_TOP = [{ to: "/dashboard", label: "Visão Geral", icon: Home }] as const;
 const NAV_EXTERNO = [
-  { to: "/progresso", label: "Clientes V3", icon: KanbanSquare, badge: "Pipeline" },
+  { to: "/progresso", label: "Leads V3", icon: KanbanSquare, badge: "Pipeline" },
+  { to: "/clientes", label: "Clientes V3", icon: Users, badge: "Ativos" },
   { to: "/apresentar", label: "Modo Palco", icon: Presentation, badge: "Ao vivo" },
 ] as const;
 const NAV_INTERNO = [
@@ -128,11 +130,11 @@ const NAV_SISTEMA = [{ to: "/configuracoes", label: "Configurações", icon: Set
 
 const ROUTE_TITLES: Record<string, string> = {
   "/dashboard": "Dashboard",
-  "/progresso": "Pipeline de Atendimento",
+  "/progresso": "Funil de Leads V3",
   "/escopos": "Gerador de Escopos V3",
   "/nichos": "Banco de Nichos",
   "/templates": "Biblioteca de Templates",
-  "/clientes": "Base de Clientes",
+  "/clientes": "Clientes V3 — Gestão de Contas",
   "/configuracoes": "Configurações",
 };
 

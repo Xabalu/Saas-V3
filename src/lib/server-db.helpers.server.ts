@@ -53,6 +53,7 @@ export function rowToClient(r: Record<string, unknown>): Client {
     upsellDueAt: r.upsell_due_at ? new Date(String(r.upsell_due_at)).getTime() : undefined,
     responsible: r.responsible ? String(r.responsible) : undefined,
     reason: r.reason ? String(r.reason) : undefined,
+    accountData: safeJsonParse(r.account_data, undefined),
     order: Number(r.order ?? 0),
     history: safeJsonParse(r.history, []),
     createdAt: new Date(String(r.created_at)).getTime(),

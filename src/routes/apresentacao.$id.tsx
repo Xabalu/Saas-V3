@@ -1,8 +1,9 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
-import { ChevronLeft, ChevronRight, Maximize2, X, Clock, StickyNote, AlertTriangle } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ChevronLeft, ChevronRight, Maximize2, X, Clock, StickyNote, AlertTriangle, Calendar, MoveRight, Check } from "lucide-react";
 import { type Slide } from "@/lib/db";
-import { useTemplate, useNiches, useClient } from "@/hooks/use-turso";
+import { useTemplate, useNiches, useClient, useUpdateClient } from "@/hooks/use-turso";
 import { activeQuestions } from "@/lib/niche-markdown";
 import { usePrivacyStore } from "@/lib/stores/privacy-store";
 import { useDialogs } from "@/components/app-dialogs";
@@ -38,6 +39,12 @@ function PresenterPage() {
   const { data: niches = [] } = useNiches();
   const niche = nicheId ? niches.find((n) => n.id === nicheId) : undefined;
   const { data: client } = useClient(clientId ? String(clientId) : undefined);
+  const updateClientMut = useUpdateClient();
+
+  const [showRn1FinishModal, setShowRn1FinishModal] = useState(false);
+  const [reuniao2Date, setReuniao2Date] = useState("");
+  const [advanceToProposta, setAdvanceToProposta] = useState(true);
+  const [isSubmittingRn1, setIsSubmittingRn1] = useState(false);
 
   type Item = { type: "slide" | "question"; data: Slide; qIndex?: number; qTotal?: number };
 
@@ -88,12 +95,64 @@ function PresenterPage() {
     goFullscreen();
   };
 
-  const exit = useCallback(() => {
+  const doExit = useCallback(() => {
     setPrivacy(true);
     try { notesWin.current?.close(); } catch {}
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     navigate({ to: "/apresentar" });
   }, [navigate, setPrivacy]);
+
+  const exit = useCallback(() => {
+    if (template?.type === "RN1" && client) {
+      setShowRn1FinishModal(true);
+      return;
+    }
+    doExit();
+  }, [template, client, doExit]);
+
+  const handleConfirmRn1Finish = async () => {
+    if (!client?.id || isSubmittingRn1) return;
+    setIsSubmittingRn1(true);
+    try {
+      const patch: any = {};
+      const newHistory: any[] = [];
+      const updatedAccountData = {
+        ...(client.accountData ?? {}),
+        reuniao2Date: reuniao2Date || undefined,
+      };
+      patch.accountData = updatedAccountData;
+
+      if (advanceToProposta) {
+        patch.stage = "proposta";
+        newHistory.push({
+          at: Date.now(),
+          operator: "Modo Palco",
+          action: "Diagnóstico Concluído — Avançado para Reunião Proposta",
+          from: client.stage,
+          to: "proposta",
+          delta: { reuniao2Date: reuniao2Date || null },
+        });
+      }
+
+      await updateClientMut.mutateAsync({
+        id: String(client.id),
+        patch,
+        newHistory: newHistory.length ? newHistory : undefined,
+      });
+
+      notify({
+        title: advanceToProposta ? "Cliente avançado para Reunião Proposta!" : "Dados da Reunião 2 salvos",
+        description: reuniao2Date ? `Data da Reunião 2: ${reuniao2Date}` : undefined,
+        tone: "success",
+      });
+      setShowRn1FinishModal(false);
+      doExit();
+    } catch (err: any) {
+      notify({ title: "Erro ao atualizar cliente", description: err?.message, tone: "danger" });
+    } finally {
+      setIsSubmittingRn1(false);
+    }
+  };
 
   // Avisa se sair do fullscreen durante a apresentação
   useEffect(() => {
@@ -251,6 +310,70 @@ function PresenterPage() {
           <div className="h-full bg-[color:var(--gold-accent)] transition-all" style={{ width: `${((i + 1) / Math.max(slides.length, 1)) * 100}%` }} />
         </div>
       </div>
+
+      {showRn1FinishModal && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[120] grid place-items-center overflow-y-auto bg-black/80 p-4 backdrop-blur-md animate-tab-in" onClick={() => setShowRn1FinishModal(false)}>
+          <div className="glass-card animate-scale-in w-full max-w-lg overflow-hidden p-6 text-left" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-[color:var(--border-card)] pb-3">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[color:var(--gold-accent)]">Diagnóstico Concluído</span>
+                <h3 className="font-display text-lg font-bold">Próximos Passos do Cliente</h3>
+              </div>
+              <button onClick={() => setShowRn1FinishModal(false)} className="btn-ghost !p-1.5"><X className="size-4" /></button>
+            </div>
+
+            <div className="mt-4 space-y-4 text-sm">
+              <p className="text-xs text-[color:var(--slate-light)]">
+                Você concluiu a reunião de Diagnóstico para <strong className="text-[color:var(--text-main)]">{client?.name}</strong>. Defina os próximos passos para dar sequência ao fluxo comercial.
+              </p>
+
+              <div>
+                <label className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-[color:var(--text-main)]">
+                  <Calendar className="size-4 text-[color:var(--gold-accent)]" /> Data e Horário da Reunião 2 (Proposta)
+                </label>
+                <input
+                  type="datetime-local"
+                  className="input-field w-full"
+                  value={reuniao2Date}
+                  onChange={(e) => setReuniao2Date(e.target.value)}
+                />
+              </div>
+
+              <label className="flex items-start gap-2.5 rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-surface)] p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 accent-[color:var(--gold-accent)]"
+                  checked={advanceToProposta}
+                  onChange={(e) => setAdvanceToProposta(e.target.checked)}
+                />
+                <div>
+                  <div className="font-semibold text-[color:var(--text-main)]">Mover cliente para "REU. PROPOSTA" no Kanban</div>
+                  <div className="text-[11px] text-[color:var(--slate-light)]">Avança o estágio do cliente no funil de vendas para a coluna de proposta comercial.</div>
+                </div>
+              </label>
+            </div>
+
+            <div className="mt-6 flex items-center justify-end gap-2 border-t border-[color:var(--border-card)] pt-4">
+              <button
+                type="button"
+                className="btn-ghost text-xs"
+                onClick={() => { setShowRn1FinishModal(false); doExit(); }}
+              >
+                Apenas Sair
+              </button>
+              <button
+                type="button"
+                disabled={isSubmittingRn1}
+                className="btn-gold inline-flex items-center gap-1.5 text-xs font-semibold"
+                onClick={handleConfirmRn1Finish}
+              >
+                <Check className="size-3.5" /> {isSubmittingRn1 ? "Salvando..." : "Salvar & Concluir Reunião"}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

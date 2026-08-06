@@ -30,6 +30,27 @@ export interface HistoryEntry {
   delta?: Record<string, string | number | boolean | null>;
 }
 
+export interface ClientAccountData {
+  activeService?: "Google" | "Meta" | "Integrado" | string;
+  renewalDate?: string;
+  mainGoal?: string;
+  targetRegion?: string;
+  monthlyInvestment?: number;
+  paymentMethod?: "PIX" | "Boleto" | "Cartão" | string;
+  driveFolderUrl?: string;
+  lookerStudioUrl?: string;
+  websiteUrl?: string;
+  googleAdsId?: string;
+  metaBmId?: string;
+  metaAdAccountId?: string;
+  gtmGa4Id?: string;
+  interlocutorName?: string;
+  interlocutorWhatsapp?: string;
+  mediaResponsible?: string;
+  accountNotes?: string;
+  reuniao2Date?: string;
+}
+
 export interface Client {
   id?: string;
   name: string;
@@ -58,6 +79,7 @@ export interface Client {
   upsellDueAt?: number;
   responsible?: string;
   reason?: string;
+  accountData?: ClientAccountData;
   order: number;
   history: HistoryEntry[];
   createdAt: number;
