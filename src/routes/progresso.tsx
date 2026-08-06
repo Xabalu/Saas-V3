@@ -22,6 +22,7 @@ import {
   useNiches,
   usePipelineColumns,
   useTemplates,
+  usePlanosComerciais,
   useCreateClient,
   useUpdateClient,
   useDeleteClient,
@@ -125,7 +126,17 @@ function ProgressoPage() {
   };
 
   const performMove = async (client: Client, toStage: StageKey | (string & {}), delta?: Record<string, string | number | boolean | null>) => {
-    const patch: Partial<Client> = { stage: toStage as StageKey, updatedAt: Date.now(), ...(delta ?? {}) };
+    const patch: Partial<Client> = {
+      stage: toStage as StageKey,
+      updatedAt: Date.now(),
+      ...(toStage === "proposta"
+        ? {
+            proposalValue: delta?.proposalValue ? Number(delta.proposalValue) : client.proposalValue || client.estimatedValue || 0,
+            nicheId: delta?.nicheId ? String(delta.nicheId) : client.nicheId || (niches[0]?.id ? String(niches[0].id) : undefined),
+          }
+        : {}),
+      ...(delta ?? {}),
+    };
     const newEntry = { at: Date.now(), operator, action: "move", from: client.stage, to: toStage as StageKey, delta };
     try {
       await updateClientMut.mutateAsync({ id: String(client.id!), patch, newHistory: [newEntry] });
@@ -953,10 +964,12 @@ function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { clie
 
 function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: () => void }) {
   const { data: niches = [] } = useNiches();
+  const { data: planos = [] } = usePlanosComerciais();
   const createClientMut = useCreateClient();
   const operator = useOperatorStore((s) => s.operator);
   const [f, setF] = useState<Partial<Client>>({ responsible: operator });
-  const [revenueType, setRevenueType] = useState<RevenueType>("recurring");
+  const [revenueType, setRevenueType] = useState<RevenueType>(kind === "cliente" ? "transactional" : "recurring");
+  const [selectedPlanCode, setSelectedPlanCode] = useState<string>("");
   const isOneOff = kind === "cliente" && revenueType === "transactional";
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -1036,8 +1049,8 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
   const isLead = kind === "lead";
   return (
     <Modal
-      title={isLead ? "Cadastrar Novo Lead" : "Cadastrar Novo Cliente"}
-      subtitle={isLead ? "Entra direto na coluna Qualificação do funil." : isOneOff ? "Venda pontual: entra como Cliente Ativo e gera fila de upsell." : "Entra direto como Cliente Ativo com receita recorrente."}
+      title={isLead ? "Cadastrar Novo Lead" : "Cadastrar Novo Cliente Transacional / Pontual"}
+      subtitle={isLead ? "Entra direto na coluna Qualificação do funil." : "Cadastre serviços pontuais (iscas/uma vez) no Kanban. Para novos contratos recorrentes completos, utilize a aba Clientes V3."}
       onClose={onClose}
       wide
       footer={
@@ -1049,7 +1062,7 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
         </>
       }
     >
-      <div onKeyDown={onKeyDown} className="space-y-6">
+      <div onKeyDown={onKeyDown} className="space-y-6 text-left">
         <FieldGroup title="Identificação">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Nome completo" required error={errors.name}>
@@ -1083,23 +1096,50 @@ function NewRecordModal({ kind, onClose }: { kind: "lead" | "cliente"; onClose: 
           </div>
         </FieldGroup>
 
-        <FieldGroup title="Comercial">
+        <FieldGroup title="Comercial & Proposta">
           {!isLead && (
             <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <RevenueTypeOption
-                active={revenueType === "recurring"}
-                onClick={() => setRevenueType("recurring")}
-                icon={<Repeat className="size-3.5" />}
-                title="Receita recorrente"
-                description="Gestão de tráfego — soma no MRR do mês."
-              />
               <RevenueTypeOption
                 active={revenueType === "transactional"}
                 onClick={() => setRevenueType("transactional")}
                 icon={<Zap className="size-3.5" />}
-                title="Cliente transacional"
+                title="Cliente transacional (Venda Pontual)"
                 description="Serviço pontual (isca) — soma como extra e vira upsell."
               />
+              <RevenueTypeOption
+                active={revenueType === "recurring"}
+                onClick={() => setRevenueType("recurring")}
+                icon={<Repeat className="size-3.5" />}
+                title="Receita recorrente (MRR)"
+                description="Gestão de tráfego — soma no MRR do mês."
+              />
+            </div>
+          )}
+          {isLead && (
+            <div className="mb-3">
+              <Field label="Pré-selecionar Plano Comercial de Proposta">
+                <SelectField
+                  value={selectedPlanCode}
+                  onChange={(code) => {
+                    setSelectedPlanCode(code);
+                    const p = planos.find((item) => item.code === code);
+                    if (p) {
+                      const totalVal = (Number(p.assessoria) || 0) + (Number(p.combustivelGoogle) || 0) + (Number(p.combustivelMeta) || 0);
+                      setF((prev) => ({ ...prev, estimatedValue: totalVal > 0 ? totalVal : (p.price || 0) }));
+                    }
+                  }}
+                  options={[
+                    { value: "", label: "Nenhum (Valor estimado livre)" },
+                    ...planos.map((p) => {
+                      const total = (Number(p.assessoria) || 0) + (Number(p.combustivelGoogle) || 0) + (Number(p.combustivelMeta) || 0) || (p.price || 0);
+                      return {
+                        value: p.code,
+                        label: `${p.name} (${p.code}) — ${brl(total)}`,
+                      };
+                    }),
+                  ]}
+                />
+              </Field>
             </div>
           )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

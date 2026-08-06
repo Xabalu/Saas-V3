@@ -43,6 +43,8 @@ function PresenterPage() {
 
   const [showRn1FinishModal, setShowRn1FinishModal] = useState(false);
   const [reuniao2Date, setReuniao2Date] = useState("");
+  const [proposalValueNum, setProposalValueNum] = useState<number | undefined>(undefined);
+  const [meetingNotes, setMeetingNotes] = useState("");
   const [advanceToProposta, setAdvanceToProposta] = useState(true);
   const [isSubmittingRn1, setIsSubmittingRn1] = useState(false);
 
@@ -104,40 +106,57 @@ function PresenterPage() {
 
   const exit = useCallback(() => {
     if (template?.type === "RN1" && client) {
+      if (client.proposalValue && !proposalValueNum) {
+        setProposalValueNum(client.proposalValue);
+      } else if (client.estimatedValue && !proposalValueNum) {
+        setProposalValueNum(client.estimatedValue);
+      }
       setShowRn1FinishModal(true);
       return;
     }
     doExit();
-  }, [template, client, doExit]);
+  }, [template, client, doExit, proposalValueNum]);
 
   const handleConfirmRn1Finish = async () => {
     if (!client?.id || isSubmittingRn1) return;
     setIsSubmittingRn1(true);
     try {
       const patch: any = {};
-      const newHistory: any[] = [];
+      if (proposalValueNum) {
+        patch.proposalValue = proposalValueNum;
+      }
       const updatedAccountData = {
         ...(client.accountData ?? {}),
         reuniao2Date: reuniao2Date || undefined,
+        meetingNotes: meetingNotes.trim() || undefined,
       };
       patch.accountData = updatedAccountData;
 
-      if (advanceToProposta) {
-        patch.stage = "proposta";
-        newHistory.push({
+      const newHistory: any[] = [
+        {
           at: Date.now(),
           operator: "Modo Palco",
-          action: "Diagnóstico Concluído — Avançado para Reunião Proposta",
+          action: advanceToProposta
+            ? "Diagnóstico Concluído — Agendamento de Reunião 2 (Proposta)"
+            : "Diagnóstico Concluído — Anotações Salvas",
           from: client.stage,
-          to: "proposta",
-          delta: { reuniao2Date: reuniao2Date || null },
-        });
+          to: advanceToProposta ? "proposta" : client.stage,
+          delta: {
+            reuniao2Date: reuniao2Date || null,
+            proposalValue: proposalValueNum || client.proposalValue || null,
+            meetingNotes: meetingNotes.trim() || null,
+          },
+        },
+      ];
+
+      if (advanceToProposta) {
+        patch.stage = "proposta";
       }
 
       await updateClientMut.mutateAsync({
         id: String(client.id),
         patch,
-        newHistory: newHistory.length ? newHistory : undefined,
+        newHistory,
       });
 
       notify({
@@ -336,6 +355,37 @@ function PresenterPage() {
                   className="input-field w-full"
                   value={reuniao2Date}
                   onChange={(e) => setReuniao2Date(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[color:var(--text-main)]">
+                  Valor Proposto Estimado (R$)
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[color:var(--slate-light)]">R$</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={100}
+                    className="input-field w-full pl-9"
+                    placeholder="Ex: 2500"
+                    value={proposalValueNum ?? ""}
+                    onChange={(e) => setProposalValueNum(Number(e.target.value) || undefined)}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[color:var(--text-main)]">
+                  Dores do Cliente & Anotações da Reunião 1
+                </label>
+                <textarea
+                  rows={3}
+                  className="input-field w-full"
+                  placeholder="Principais objeções, orçamento, metas e dores citadas durante a reunião..."
+                  value={meetingNotes}
+                  onChange={(e) => setMeetingNotes(e.target.value)}
                 />
               </div>
 

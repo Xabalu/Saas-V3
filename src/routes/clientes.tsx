@@ -748,22 +748,44 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
    ============================================================ */
 
 function AddClientAccountModal({ onClose }: { onClose: () => void }) {
+  const { data: clients = [] } = useClients();
   const createClientMut = useCreateClient();
   const { confirm, notify } = useDialogs();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedLeadId, setSelectedLeadId] = useState<string>("");
+
+  const kanbanLeads = useMemo(
+    () => clients.filter((c) => c.stage !== "cliente" && c.lifecycleStage !== "churned"),
+    [clients]
+  );
 
   const [form, setForm] = useState({
     name: "",
     company: "",
     whatsapp: "",
     email: "",
-    activeService: "Google",
+    activeService: "Google + Meta",
     monthlyInvestment: 1500,
     driveFolderUrl: "",
     lookerStudioUrl: "",
     websiteUrl: "",
     accountNotes: "",
   });
+
+  const handlePickLead = (id: string) => {
+    setSelectedLeadId(id);
+    const target = clients.find((c) => String(c.id) === String(id));
+    if (target) {
+      setForm((prev) => ({
+        ...prev,
+        name: target.name,
+        company: target.company ?? "",
+        whatsapp: target.whatsapp ?? "",
+        email: target.email ?? "",
+        monthlyInvestment: target.closedValue || target.proposalValue || target.estimatedValue || prev.monthlyInvestment,
+      }));
+    }
+  };
 
   const isDirty = Boolean(
     form.name.trim() ||
@@ -828,7 +850,7 @@ function AddClientAccountModal({ onClose }: { onClose: () => void }) {
           {
             at: Date.now(),
             operator: "Operador",
-            action: "Cliente de Fato Cadastrado Diretamente",
+            action: selectedLeadId ? "Lead promovido a Cliente de Fato em Clientes V3" : "Cliente de Fato Cadastrado Diretamente",
             to: "cliente",
           },
         ],
@@ -857,6 +879,26 @@ function AddClientAccountModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          {/* SELETOR DE VÍNCULO COM LEAD */}
+          <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-3">
+            <label className="input-label">Vincular a Lead existente do Kanban (Opcional)</label>
+            <select
+              className="input-field"
+              value={selectedLeadId}
+              onChange={(e) => handlePickLead(e.target.value)}
+            >
+              <option value="">Nenhum (Cadastro 100% novo)</option>
+              {kanbanLeads.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name} {l.company ? `(${l.company})` : ""} — Estágio: {l.stage}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[10px] text-[color:var(--slate-light)]">
+              Ao selecionar um lead, Nome, Empresa, WhatsApp, E-mail e Valores serão carregados automaticamente.
+            </p>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="input-label">Nome do Cliente *</label>
@@ -871,7 +913,7 @@ function AddClientAccountModal({ onClose }: { onClose: () => void }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="input-label">WhatsApp</label>
-              <input className="input-field" value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} />
+              <input className="input-field" value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: maskWhatsapp(e.target.value) })} />
             </div>
             <div>
               <label className="input-label">E-mail</label>
