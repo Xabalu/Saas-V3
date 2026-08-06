@@ -502,9 +502,21 @@ type CardActions = {
 
 function SortableCard(props: CardActions & { client: Client; landed?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: props.client.id! });
-  const style = { transform: CSS.Transform.toString(transform), transition };
+  const style: React.CSSProperties = {
+    transform: CSS.Translate.toString(transform),
+    transition: isDragging ? "none" : transition,
+    willChange: isDragging ? "transform, opacity" : "auto",
+    transformStyle: "preserve-3d",
+    backfaceVisibility: "hidden",
+  };
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners} className={`kb-card ${isDragging ? "kb-card--ghost" : ""} ${props.landed ? "kb-card--landed" : ""}`}>
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      className={`kb-card ${isDragging ? "kb-card--ghost kb-card--dragging" : ""} ${props.landed ? "kb-card--landed" : ""}`}
+    >
       <ClientCard {...props} />
     </div>
   );
