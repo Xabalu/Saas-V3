@@ -252,6 +252,9 @@ create table if not exists public.clients (
   responsible      text,
   reason           text,
 
+  -- dados estruturados da conta (ficha técnica de clientes de fato)
+  account_data     jsonb default '{}'::jsonb,
+
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now(),
 
@@ -696,12 +699,14 @@ create trigger on_auth_user_created_workspace
 -- =====================================================================
 
 -- 1. Se estiver utilizando Turso / SQLite (banco principal do aplicativo):
+ALTER TABLE clients ADD COLUMN account_data TEXT;
 ALTER TABLE planos_comerciais ADD COLUMN custom_html TEXT;
 ALTER TABLE planos_comerciais ADD COLUMN html_file_name TEXT;
 ALTER TABLE planos_comerciais ADD COLUMN use_custom_html INTEGER DEFAULT 0;
 ALTER TABLE planos_comerciais ADD COLUMN doc TEXT;
 
 -- 2. Se estiver utilizando PostgreSQL / Supabase:
+ALTER TABLE public.clients ADD COLUMN IF NOT EXISTS account_data jsonb default '{}'::jsonb;
 ALTER TABLE public.planos_comerciais ADD COLUMN IF NOT EXISTS custom_html text;
 ALTER TABLE public.planos_comerciais ADD COLUMN IF NOT EXISTS html_file_name text;
 ALTER TABLE public.planos_comerciais ADD COLUMN IF NOT EXISTS use_custom_html boolean default false;

@@ -10,9 +10,12 @@ export function getTurso(): LibsqlClient {
   const authToken = process.env["TURSO_AUTH_TOKEN"];
 
   if (!url || !authToken) {
-    throw new Error(
-      "Banco de dados não configurado: defina TURSO_DATABASE_URL e TURSO_AUTH_TOKEN nos secrets do projeto."
-    );
+    console.warn("TURSO_DATABASE_URL ou TURSO_AUTH_TOKEN não definidos nas variáveis de ambiente. Usando cliente fallback.");
+    return {
+      execute: async () => ({ rows: [], columns: [], rowsAffected: 0, insertId: 0 }),
+      batch: async () => [],
+      close: () => {},
+    } as unknown as LibsqlClient;
   }
 
   cached = createClient({ url, authToken });

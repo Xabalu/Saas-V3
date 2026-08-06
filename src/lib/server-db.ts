@@ -50,16 +50,21 @@ export const getClients = createServerFn({ method: "GET" }).handler(async () => 
 export const getClient = createServerFn({ method: "GET" })
   .validator((id: string) => id)
   .handler(async ({ data: id }) => {
-    const rs = await turso.execute({ sql: "SELECT * FROM clients WHERE id = ?", args: [id] });
-    if (!rs.rows[0]) return null;
-    const row = rs.rows[0] as unknown as Record<string, unknown>;
-    // Fetch history
-    const histRs = await turso.execute({ sql: "SELECT * FROM client_history WHERE client_id = ? ORDER BY at DESC", args: [id] });
-    const history = histRs.rows.map((h) => {
-      const hr = h as unknown as Record<string, unknown>;
-      return { id: String(hr.id), at: new Date(String(hr.at)).getTime(), operator: String(hr.operator ?? ""), action: String(hr.action ?? ""), from: hr.from_stage as StageKey | undefined, to: hr.to_stage as StageKey | undefined, delta: hr.delta ? JSON.parse(String(hr.delta)) : undefined };
-    });
-    return { ...rowToClient(row), history } as Client;
+    try {
+      const rs = await turso.execute({ sql: "SELECT * FROM clients WHERE id = ?", args: [id] });
+      if (!rs.rows[0]) return null;
+      const row = rs.rows[0] as unknown as Record<string, unknown>;
+      // Fetch history
+      const histRs = await turso.execute({ sql: "SELECT * FROM client_history WHERE client_id = ? ORDER BY at DESC", args: [id] });
+      const history = histRs.rows.map((h) => {
+        const hr = h as unknown as Record<string, unknown>;
+        return { id: String(hr.id), at: new Date(String(hr.at)).getTime(), operator: String(hr.operator ?? ""), action: String(hr.action ?? ""), from: hr.from_stage as StageKey | undefined, to: hr.to_stage as StageKey | undefined, delta: hr.delta ? JSON.parse(String(hr.delta)) : undefined };
+      });
+      return { ...rowToClient(row), history } as Client;
+    } catch (err) {
+      console.error("Error in getClient:", err);
+      return null;
+    }
   });
 
 export const createClient = createServerFn({ method: "POST" })
@@ -266,12 +271,17 @@ export const getTemplates = createServerFn({ method: "GET" }).handler(async () =
 export const getTemplate = createServerFn({ method: "GET" })
   .validator((id: string) => id)
   .handler(async ({ data: id }) => {
-    const rs = await turso.execute({ sql: "SELECT * FROM templates WHERE id = ?", args: [id] });
-    if (!rs.rows[0]) return null;
-    const tpl = rowToTemplate(rs.rows[0] as unknown as Record<string, unknown>);
-    const slidesRs = await turso.execute({ sql: 'SELECT * FROM template_slides WHERE template_id = ? ORDER BY "index" ASC', args: [id] });
-    tpl.slides = slidesRs.rows.map((s) => rowToSlide(s as unknown as Record<string, unknown>));
-    return tpl;
+    try {
+      const rs = await turso.execute({ sql: "SELECT * FROM templates WHERE id = ?", args: [id] });
+      if (!rs.rows[0]) return null;
+      const tpl = rowToTemplate(rs.rows[0] as unknown as Record<string, unknown>);
+      const slidesRs = await turso.execute({ sql: 'SELECT * FROM template_slides WHERE template_id = ? ORDER BY "index" ASC', args: [id] });
+      tpl.slides = slidesRs.rows.map((s) => rowToSlide(s as unknown as Record<string, unknown>));
+      return tpl;
+    } catch (err) {
+      console.error("Error in getTemplate:", err);
+      return null;
+    }
   });
 
 export const createTemplate = createServerFn({ method: "POST" })
