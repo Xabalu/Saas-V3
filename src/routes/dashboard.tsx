@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
-import { useClients, useNiches, useTemplates } from "@/hooks/use-turso";
+import { useClients, useNiches, useTemplates, useUpdateClient } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
 import { brl } from "@/lib/utils/currency";
 import {
@@ -12,6 +12,11 @@ import {
   MonitorPlay,
   FileText,
   Bell,
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  GripVertical,
 } from "lucide-react";
 
 export const Route = createFileRoute("/dashboard")({
@@ -183,6 +188,8 @@ export function DashboardPage() {
         )}
       </div>
 
+      {/* ===== CALENDÁRIO KANBAN DE REUNIÕES ===== */}
+      <DashboardMeetingsCalendar />
 
       {/* ===== Grade principal ===== */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -474,5 +481,325 @@ function ModuleCard({
       <p className="mt-2 mb-6 text-sm text-[color:var(--slate-light)]">{desc}</p>
       <div className="mt-auto">{children}</div>
     </Link>
+  );
+}
+
+function DashboardMeetingsCalendar() {
+  const { data: clients = [] } = useClients();
+  const updateClientMut = useUpdateClient();
+  const { notify } = useDialogs();
+
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+
+  const year = currentDate.getFullYear();
+  const month = currentDate.getMonth();
+
+  const monthNames = [
+    "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+  ];
+
+  const handlePrevMonth = () => {
+    setCurrentDate(new Date(year, month - 1, 1));
+  };
+
+  const handleNextMonth = () => {
+    setCurrentDate(new Date(year, month + 1, 1));
+  };
+
+  const handleToday = () => {
+    setCurrentDate(new Date());
+  };
+
+  // Mapear reuniões dos clientes
+  const meetings = useMemo(() => {
+    const list: Array<{
+      clientId: string;
+      clientName: string;
+      company?: string;
+      field: "reuniao1Date" | "reuniao2Date";
+      typeLabel: "Diagnóstico (R1)" | "Proposta (R2)";
+      rawDate: string;
+      dateKey: string;
+      timeStr?: string;
+    }> = [];
+
+    clients.forEach((c) => {
+      const clientId = String(c.id);
+      if (c.reuniao1Date) {
+        const raw = c.reuniao1Date.trim();
+        const dateKey = raw.split("T")[0].split(" ")[0];
+        const timePart = raw.includes("T") ? raw.split("T")[1]?.slice(0, 5) : raw.includes(" ") ? raw.split(" ")[1]?.slice(0, 5) : undefined;
+        list.push({
+          clientId,
+          clientName: c.name,
+          company: c.company,
+          field: "reuniao1Date",
+          typeLabel: "Diagnóstico (R1)",
+          rawDate: raw,
+          dateKey,
+          timeStr: timePart,
+        });
+      }
+
+      const r2 = c.reuniao2Date || c.accountData?.reuniao2Date;
+      if (r2) {
+        const raw = r2.trim();
+        const dateKey = raw.split("T")[0].split(" ")[0];
+        const timePart = raw.includes("T") ? raw.split("T")[1]?.slice(0, 5) : raw.includes(" ") ? raw.split(" ")[1]?.slice(0, 5) : undefined;
+        list.push({
+          clientId,
+          clientName: c.name,
+          company: c.company,
+          field: "reuniao2Date",
+          typeLabel: "Proposta (R2)",
+          rawDate: raw,
+          dateKey,
+          timeStr: timePart,
+        });
+      }
+    });
+
+    return list;
+  }, [clients]);
+
+  // Gerar dias do mês para a grade do calendário
+  const calendarDays = useMemo(() => {
+    const firstDayOfMonth = new Date(year, month, 1);
+    const startingDayOfWeek = firstDayOfMonth.getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    const todayStr = new Date().toISOString().split("T")[0];
+
+    const days: Array<{
+      dateNumber: number;
+      dateKey: string;
+      isCurrentMonth: boolean;
+      isToday: boolean;
+    }> = [];
+
+    const prevMonthDays = new Date(year, month, 0).getDate();
+    for (let i = startingDayOfWeek - 1; i >= 0; i--) {
+      const d = prevMonthDays - i;
+      const prevDate = new Date(year, month - 1, d);
+      const dateKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      days.push({
+        dateNumber: d,
+        dateKey,
+        isCurrentMonth: false,
+        isToday: dateKey === todayStr,
+      });
+    }
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      days.push({
+        dateNumber: d,
+        dateKey,
+        isCurrentMonth: true,
+        isToday: dateKey === todayStr,
+      });
+    }
+
+    const remaining = (7 - (days.length % 7)) % 7;
+    for (let d = 1; d <= remaining; d++) {
+      const nextDate = new Date(year, month + 1, d);
+      const dateKey = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      days.push({
+        dateNumber: d,
+        dateKey,
+        isCurrentMonth: false,
+        isToday: dateKey === todayStr,
+      });
+    }
+
+    return days;
+  }, [year, month]);
+
+  const handleDropMeeting = async (e: React.DragEvent, targetDateKey: string) => {
+    e.preventDefault();
+    e.currentTarget.classList.remove("bg-[color:var(--gold-accent)]/15", "border-[color:var(--gold-accent)]");
+
+    try {
+      const dataStr = e.dataTransfer.getData("application/json");
+      if (!dataStr) return;
+
+      const payload: {
+        clientId: string;
+        clientName: string;
+        field: "reuniao1Date" | "reuniao2Date";
+        typeLabel: string;
+        rawDate: string;
+      } = JSON.parse(dataStr);
+
+      let timePart = "10:00";
+      if (payload.rawDate.includes("T")) {
+        timePart = payload.rawDate.split("T")[1];
+      } else if (payload.rawDate.includes(" ")) {
+        timePart = payload.rawDate.split(" ")[1];
+      }
+
+      const newDateValue = `${targetDateKey}T${timePart}`;
+
+      await updateClientMut.mutateAsync({
+        id: payload.clientId,
+        patch: { [payload.field]: newDateValue },
+        newHistory: [
+          {
+            at: Date.now(),
+            operator: "Operador (Dashboard)",
+            action: `Remarcação via Kanban: ${payload.typeLabel}`,
+            from: payload.rawDate as any,
+            to: newDateValue as any,
+          },
+        ],
+      });
+
+      const formattedDay = targetDateKey.split("-").reverse().join("/");
+      notify({
+        title: "Reunião Remarcada!",
+        description: `${payload.typeLabel} de ${payload.clientName} movida para ${formattedDay}.`,
+        tone: "success",
+      });
+    } catch (err: any) {
+      notify({ title: "Erro ao remarcar reunião", description: err?.message, tone: "danger" });
+    }
+  };
+
+  return (
+    <section className="panel-sunken animate-rise mb-8 overflow-hidden rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-surface)] p-5 md:p-6">
+      {/* CABEÇALHO DO CALENDÁRIO */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-[color:var(--border-card)] pb-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <CalendarIcon className="size-5 text-[color:var(--gold-accent)]" />
+            <h2 className="font-display text-lg font-bold md:text-xl uppercase">Calendário de Reuniões Marcadas</h2>
+          </div>
+          <p className="mt-1 text-xs text-[color:var(--slate-light)]">
+            Kanban Interativo de Agendamentos (Diagnóstico & Proposta). Arraste e solte o card no dia desejado para remarcar.
+          </p>
+        </div>
+
+        {/* CONTROLES DE NAVEGAÇÃO */}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleToday}
+            className="btn-ghost text-xs px-3 py-1.5 border border-[color:var(--border-card)] hover:border-[color:var(--gold-accent)]"
+          >
+            Hoje
+          </button>
+          <div className="flex items-center gap-1 bg-[color:var(--navy-deep)]/80 rounded-lg p-1 border border-[color:var(--border-card)]">
+            <button
+              onClick={handlePrevMonth}
+              className="p-1 rounded hover:bg-[color:var(--surface-raised)] text-[color:var(--slate-light)] hover:text-[color:var(--text-main)]"
+              title="Mês anterior"
+            >
+              <ChevronLeft className="size-4" />
+            </button>
+            <span className="font-display text-xs font-bold px-2 min-w-[110px] text-center">
+              {monthNames[month]} {year}
+            </span>
+            <button
+              onClick={handleNextMonth}
+              className="p-1 rounded hover:bg-[color:var(--surface-raised)] text-[color:var(--slate-light)] hover:text-[color:var(--text-main)]"
+              title="Próximo mês"
+            >
+              <ChevronRight className="size-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* GRADE DE CABEÇALHO DOS DIAS DA SEMANA */}
+      <div className="grid grid-cols-7 gap-1 text-center font-display text-[10px] font-bold uppercase tracking-wider text-[color:var(--slate-light)] mb-2">
+        <div>Dom</div>
+        <div>Seg</div>
+        <div>Ter</div>
+        <div>Qua</div>
+        <div>Qui</div>
+        <div>Sex</div>
+        <div>Sáb</div>
+      </div>
+
+      {/* GRADE MENSAL DE DIAS DO CALENDÁRIO */}
+      <div className="grid grid-cols-7 gap-1.5 text-xs">
+        {calendarDays.map((dayItem) => {
+          const dayMeetings = meetings.filter((m) => m.dateKey === dayItem.dateKey);
+
+          return (
+            <div
+              key={dayItem.dateKey}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.currentTarget.classList.add("bg-[color:var(--gold-accent)]/15", "border-[color:var(--gold-accent)]");
+              }}
+              onDragLeave={(e) => {
+                e.currentTarget.classList.remove("bg-[color:var(--gold-accent)]/15", "border-[color:var(--gold-accent)]");
+              }}
+              onDrop={(e) => handleDropMeeting(e, dayItem.dateKey)}
+              className={`min-h-[90px] rounded-lg border p-1.5 transition-all flex flex-col justify-between ${
+                dayItem.isToday
+                  ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/5"
+                  : dayItem.isCurrentMonth
+                  ? "border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/40 hover:border-[color:var(--border-glass)]"
+                  : "border-transparent bg-black/20 opacity-40"
+              }`}
+            >
+              <div className="flex items-center justify-between text-[10px] font-bold mb-1">
+                <span className={dayItem.isToday ? "text-[color:var(--gold-accent)]" : "text-[color:var(--slate-light)]"}>
+                  {dayItem.dateNumber}
+                </span>
+                {dayMeetings.length > 0 && (
+                  <span className="rounded bg-[color:var(--gold-accent)]/20 px-1 py-0.2 text-[9px] text-[color:var(--gold-accent)]">
+                    {dayMeetings.length}
+                  </span>
+                )}
+              </div>
+
+              {/* LISTA DE REUNIÕES NO DIA */}
+              <div className="space-y-1 overflow-y-auto max-h-[100px] custom-scrollbar">
+                {dayMeetings.map((m) => (
+                  <div
+                    key={`${m.clientId}-${m.field}`}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(
+                        "application/json",
+                        JSON.stringify({
+                          clientId: m.clientId,
+                          clientName: m.clientName,
+                          field: m.field,
+                          typeLabel: m.typeLabel,
+                          rawDate: m.rawDate,
+                        })
+                      );
+                    }}
+                    className={`cursor-grab active:cursor-grabbing rounded p-1.5 text-[10px] border transition-all hover:scale-[1.02] ${
+                      m.field === "reuniao1Date"
+                        ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                        : "bg-sky-500/15 border-sky-500/30 text-sky-300"
+                    }`}
+                    title="Clique e arraste para outro dia para remarcar"
+                  >
+                    <div className="flex items-center justify-between gap-1 font-bold">
+                      <span className="truncate">{m.clientName}</span>
+                      <GripVertical className="size-3 shrink-0 opacity-50" />
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-between text-[9px] opacity-80">
+                      <span>{m.typeLabel}</span>
+                      {m.timeStr && (
+                        <span className="inline-flex items-center gap-0.5 font-mono">
+                          <Clock className="size-2.5" /> {m.timeStr}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }

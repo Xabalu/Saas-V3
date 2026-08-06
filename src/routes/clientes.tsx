@@ -215,224 +215,19 @@ function ClientesV3Page() {
 
       {/* GRID DE CARDS DOS CLIENTES */}
       <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((c) => {
-          const acc = c.accountData ?? {};
-          const isChurn = c.lifecycleStage === "churned" || c.stage === "proposta_recusada";
-
-          return (
-            <div
-              key={c.id}
-              className={`glass-card hover-lift flex flex-col justify-between p-5 transition-all border ${
-                isChurn ? "border-rose-500/30 opacity-75" : "border-[color:var(--border-card)] hover:border-[color:var(--border-glass)]"
-              }`}
-            >
-              <div>
-                {/* CABEÇALHO DO CARD */}
-                <div className="flex items-start justify-between gap-3 border-b border-[color:var(--border-card)] pb-3">
-                  <div className="min-w-0">
-                    <h3 data-private className="truncate font-display text-lg font-bold text-[color:var(--text-main)]">
-                      {c.name}
-                    </h3>
-                    <p data-private className="truncate text-xs text-[color:var(--slate-light)]">
-                      {c.company || "Pessoa Física / Empresa sem nome"}
-                    </p>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
-                      isChurn
-                        ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                        : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                    }`}
-                  >
-                    {isChurn ? "Cancelado" : "Ativo"}
-                  </span>
-                </div>
-
-                {/* BLOCOS DE INFORMAÇÕES ESTRUTURADAS */}
-                <div className="mt-4 space-y-4 text-xs">
-                  {/* 📋 CONTRATO & OBJETIVO */}
-                  <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-3">
-                    <div className="mb-2 flex items-center gap-1.5 font-display text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
-                      <FileText className="size-3.5" /> 📋 Contrato & Objetivo
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-[11px]">
-                      <div>
-                        <span className="block text-[9px] uppercase tracking-wider text-[color:var(--slate-light)]">Serviço Ativo</span>
-                        <strong className="text-[color:var(--text-main)]">{acc.activeService || "—"}</strong>
-                      </div>
-                      <div>
-                        <span className="block text-[9px] uppercase tracking-wider text-[color:var(--slate-light)]">Renovação</span>
-                        <strong className="text-[color:var(--text-main)]">{acc.renewalDate || "—"}</strong>
-                      </div>
-                      <div className="col-span-2">
-                        <span className="block text-[9px] uppercase tracking-wider text-[color:var(--slate-light)]">Objetivo Principal</span>
-                        <span className="line-clamp-1 text-[color:var(--text-main)]">{acc.mainGoal || "—"}</span>
-                      </div>
-                      <div className="col-span-2">
-                        <span className="block text-[9px] uppercase tracking-wider text-[color:var(--slate-light)]">Região de Atuação</span>
-                        <span className="line-clamp-1 text-[color:var(--text-main)]">{acc.targetRegion || (c.city ? `${c.city}/${c.uf || ""}` : "—")}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 💰 MÍDIA & ORÇAMENTO */}
-                  <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-3">
-                    <div className="mb-2 flex items-center gap-1.5 font-display text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
-                      <DollarSign className="size-3.5" /> 💰 Mídia & Orçamento
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-[11px]">
-                      <div>
-                        <span className="block text-[9px] uppercase tracking-wider text-[color:var(--slate-light)]">Aporte Mensal</span>
-                        <strong className="font-mono text-[color:var(--gold-accent)]">
-                          {acc.monthlyInvestment ? brl(acc.monthlyInvestment) : brl(c.closedValue || c.proposalValue || 0)}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="block text-[9px] uppercase tracking-wider text-[color:var(--slate-light)]">Forma de Pagamento</span>
-                        <span className="text-[color:var(--text-main)]">{acc.paymentMethod || "—"}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 🔗 LINKS DE ACESSO RÁPIDO */}
-                  <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-3">
-                    <div className="mb-2 flex items-center gap-1.5 font-display text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
-                      <Globe className="size-3.5" /> 🔗 Links de Acesso Rápido
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {acc.driveFolderUrl ? (
-                        <a
-                          href={acc.driveFolderUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn-ghost inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-sky-400 border border-sky-500/30 hover:bg-sky-500/10"
-                        >
-                          <ExternalLink className="size-3" /> Drive
-                        </a>
-                      ) : (
-                        <span className="text-[10px] text-[color:var(--slate-light)]">Sem Drive</span>
-                      )}
-
-                      {acc.lookerStudioUrl ? (
-                        <a
-                          href={acc.lookerStudioUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn-ghost inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-amber-400 border border-amber-500/30 hover:bg-amber-500/10"
-                        >
-                          <ExternalLink className="size-3" /> Looker
-                        </a>
-                      ) : (
-                        <span className="text-[10px] text-[color:var(--slate-light)]">· Sem Looker</span>
-                      )}
-
-                      {acc.websiteUrl ? (
-                        <a
-                          href={acc.websiteUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn-ghost inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10"
-                        >
-                          <ExternalLink className="size-3" /> Site/LP
-                        </a>
-                      ) : (
-                        <span className="text-[10px] text-[color:var(--slate-light)]">· Sem Site</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* 🛠️ IDENTIFICADORES TÉCNICOS (IDs) */}
-                  <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-3">
-                    <div className="mb-2 flex items-center justify-between font-display text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
-                      <span className="inline-flex items-center gap-1.5"><Wrench className="size-3.5" /> 🛠️ Identificadores Técnicos</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
-                      <div className="flex items-center justify-between rounded bg-[#0d0d0f]/50 p-1.5">
-                        <span className="truncate text-[color:var(--slate-light)]">Google: {acc.googleAdsId || "—"}</span>
-                        {acc.googleAdsId && <button onClick={() => handleCopy(acc.googleAdsId, "ID Google Ads")}><Copy className="size-3 text-[color:var(--gold-accent)]" /></button>}
-                      </div>
-                      <div className="flex items-center justify-between rounded bg-[#0d0d0f]/50 p-1.5">
-                        <span className="truncate text-[color:var(--slate-light)]">BM Meta: {acc.metaBmId || "—"}</span>
-                        {acc.metaBmId && <button onClick={() => handleCopy(acc.metaBmId, "ID BM Meta")}><Copy className="size-3 text-[color:var(--gold-accent)]" /></button>}
-                      </div>
-                      <div className="flex items-center justify-between rounded bg-[#0d0d0f]/50 p-1.5">
-                        <span className="truncate text-[color:var(--slate-light)]">Conta Meta: {acc.metaAdAccountId || "—"}</span>
-                        {acc.metaAdAccountId && <button onClick={() => handleCopy(acc.metaAdAccountId, "ID Conta Meta")}><Copy className="size-3 text-[color:var(--gold-accent)]" /></button>}
-                      </div>
-                      <div className="flex items-center justify-between rounded bg-[#0d0d0f]/50 p-1.5">
-                        <span className="truncate text-[color:var(--slate-light)]">GTM/GA4: {acc.gtmGa4Id || "—"}</span>
-                        {acc.gtmGa4Id && <button onClick={() => handleCopy(acc.gtmGa4Id, "ID GTM/GA4")}><Copy className="size-3 text-[color:var(--gold-accent)]" /></button>}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 💬 CONTATO & OPERAÇÃO */}
-                  <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-3">
-                    <div className="mb-2 flex items-center gap-1.5 font-display text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
-                      <MessageSquare className="size-3.5" /> 💬 Contato & Operação
-                    </div>
-                    <div className="space-y-1 text-[11px]">
-                      <div>Interlocutor: <strong className="text-[color:var(--text-main)]">{acc.interlocutorName || c.name}</strong></div>
-                      <div>
-                        WhatsApp:{" "}
-                        {c.whatsapp || acc.interlocutorWhatsapp ? (
-                          <a
-                            href={`https://wa.me/55${(acc.interlocutorWhatsapp || c.whatsapp || "").replace(/\D/g, "")}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-mono text-emerald-400 hover:underline"
-                          >
-                            {maskWhatsapp(acc.interlocutorWhatsapp || c.whatsapp || "")}
-                          </a>
-                        ) : (
-                          " Sem número"
-                        )}
-                      </div>
-                      <div>Responsável: <span className="text-[color:var(--slate-light)]">{acc.mediaResponsible || c.responsible || "—"}</span></div>
-                    </div>
-                  </div>
-
-                  {/* 📌 NOTAS DA CONTA */}
-                  {acc.accountNotes && (
-                    <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-[11px]">
-                      <div className="font-bold text-amber-400">📌 Notas da Conta:</div>
-                      <p className="mt-1 whitespace-pre-line text-[color:var(--slate-light)]">{acc.accountNotes}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* BARRA DE AÇÕES DO CARD */}
-              <div className="mt-5 flex items-center justify-between border-t border-[color:var(--border-card)] pt-3">
-                <button
-                  onClick={() => {
-                    setSelectedClient(c);
-                    setIsEditModalOpen(true);
-                  }}
-                  className="btn-ghost inline-flex items-center gap-1.5 text-xs text-[color:var(--gold-accent)]"
-                >
-                  <Edit3 className="size-3.5" /> Editar Ficha Técnica
-                </button>
-
-                {isChurn ? (
-                  <button
-                    onClick={() => handleReactivate(c)}
-                    className="btn-ghost inline-flex items-center gap-1 text-xs text-emerald-400 hover:bg-emerald-500/10"
-                  >
-                    <RotateCcw className="size-3.5" /> Reativar
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handleChurn(c)}
-                    className="btn-ghost inline-flex items-center gap-1 text-xs text-rose-400 hover:bg-rose-500/10"
-                  >
-                    <UserX className="size-3.5" /> Cancelar (Churn)
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })}
+        {filtered.map((c) => (
+          <ClientCardItem
+            key={c.id}
+            client={c}
+            onEdit={(client) => {
+              setSelectedClient(client);
+              setIsEditModalOpen(true);
+            }}
+            onCopy={handleCopy}
+            onChurn={handleChurn}
+            onReactivate={handleReactivate}
+          />
+        ))}
 
         {filtered.length === 0 && (
           <div className="col-span-full rounded-xl border border-dashed border-[color:var(--border-card)] p-12 text-center text-sm text-[color:var(--slate-light)]">
@@ -956,5 +751,292 @@ function AddClientAccountModal({ onClose }: { onClose: () => void }) {
       </div>
     </div>,
     document.body
+  );
+}
+
+function ClientCardItem({
+  client: c,
+  onEdit,
+  onCopy,
+  onChurn,
+  onReactivate,
+}: {
+  client: Client;
+  onEdit: (client: Client) => void;
+  onCopy: (text: string | undefined, label: string) => void;
+  onChurn: (client: Client) => void;
+  onReactivate: (client: Client) => void;
+}) {
+  const [activeTab, setActiveTab] = useState<"geral" | "ids" | "contato">("geral");
+  const acc = c.accountData ?? {};
+  const isChurn = c.lifecycleStage === "churned" || c.stage === "proposta_recusada";
+  const whatsappNumber = acc.interlocutorWhatsapp || c.whatsapp || "";
+
+  return (
+    <div
+      className={`glass-card hover-lift flex h-[480px] flex-col justify-between p-5 transition-all border ${
+        isChurn
+          ? "border-rose-500/30 opacity-75"
+          : "border-[color:var(--border-card)] hover:border-[color:var(--border-glass)]"
+      }`}
+    >
+      <div className="flex flex-col min-h-0 flex-1">
+        {/* CABEÇALHO DO CARD */}
+        <div className="flex items-start justify-between gap-3 border-b border-[color:var(--border-card)] pb-3 shrink-0">
+          <div className="min-w-0">
+            <h3 data-private className="truncate font-display text-base font-bold text-[color:var(--text-main)]">
+              {c.name}
+            </h3>
+            <p data-private className="truncate text-xs text-[color:var(--slate-light)]">
+              {c.company || "Pessoa Física / Empresa sem nome"}
+            </p>
+          </div>
+          <span
+            className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+              isChurn
+                ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
+                : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+            }`}
+          >
+            {isChurn ? "Cancelado" : "Ativo"}
+          </span>
+        </div>
+
+        {/* BARRA DE ATALHOS RÁPIDOS (SEMPRE VISÍVEL - ACESSO EM 1 CLIQUE) */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/80 p-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {acc.driveFolderUrl ? (
+              <a
+                href={acc.driveFolderUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-ghost inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-sky-400 border border-sky-500/30 hover:bg-sky-500/10"
+                title="Abrir pasta no Drive"
+              >
+                <ExternalLink className="size-3" /> Drive
+              </a>
+            ) : (
+              <span className="text-[10px] text-[color:var(--slate-light)] px-1">Sem Drive</span>
+            )}
+
+            {acc.lookerStudioUrl ? (
+              <a
+                href={acc.lookerStudioUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-ghost inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-amber-400 border border-amber-500/30 hover:bg-amber-500/10"
+                title="Abrir Dashboard no Looker"
+              >
+                <ExternalLink className="size-3" /> Looker
+              </a>
+            ) : null}
+
+            {acc.websiteUrl ? (
+              <a
+                href={acc.websiteUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-ghost inline-flex items-center gap-1 text-[10px] !py-1 !px-2 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10"
+                title="Abrir Website/LP"
+              >
+                <ExternalLink className="size-3" /> Site/LP
+              </a>
+            ) : null}
+          </div>
+
+          {whatsappNumber && (
+            <a
+              href={`https://wa.me/55${whatsappNumber.replace(/\D/g, "")}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 hover:underline bg-emerald-500/10 px-2 py-1 rounded border border-emerald-500/20"
+            >
+              <MessageSquare className="size-3" />
+              {maskWhatsapp(whatsappNumber)}
+            </a>
+          )}
+        </div>
+
+        {/* NAVEGAÇÃO INTERNA DO CARD (SUB-TAB FILTER) */}
+        <div className="mt-3 flex items-center justify-around border-b border-[color:var(--border-card)] pb-1 shrink-0 text-[11px]">
+          <button
+            type="button"
+            onClick={() => setActiveTab("geral")}
+            className={`px-2 py-1 font-semibold transition border-b-2 ${
+              activeTab === "geral"
+                ? "border-[color:var(--gold-accent)] text-[color:var(--gold-accent)]"
+                : "border-transparent text-[color:var(--slate-light)] hover:text-[color:var(--text-main)]"
+            }`}
+          >
+            Geral & Mídia
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("ids")}
+            className={`px-2 py-1 font-semibold transition border-b-2 ${
+              activeTab === "ids"
+                ? "border-[color:var(--gold-accent)] text-[color:var(--gold-accent)]"
+                : "border-transparent text-[color:var(--slate-light)] hover:text-[color:var(--text-main)]"
+            }`}
+          >
+            IDs Técnicos
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("contato")}
+            className={`px-2 py-1 font-semibold transition border-b-2 ${
+              activeTab === "contato"
+                ? "border-[color:var(--gold-accent)] text-[color:var(--gold-accent)]"
+                : "border-transparent text-[color:var(--slate-light)] hover:text-[color:var(--text-main)]"
+            }`}
+          >
+            Contato & Notas
+          </button>
+        </div>
+
+        {/* CONTEÚDO DA ABA SELECIONADA */}
+        <div className="mt-3 flex-1 overflow-y-auto space-y-3 pr-1 text-xs custom-scrollbar">
+          {activeTab === "geral" && (
+            <>
+              {/* 📋 CONTRATO & OBJETIVO */}
+              <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-3">
+                <div className="mb-2 flex items-center gap-1.5 font-display text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
+                  <FileText className="size-3.5" /> Contrato & Objetivo
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div>
+                    <span className="block text-[9px] uppercase tracking-wider text-[color:var(--slate-light)]">Serviço Ativo</span>
+                    <strong className="text-[color:var(--text-main)]">{acc.activeService || "—"}</strong>
+                  </div>
+                  <div>
+                    <span className="block text-[9px] uppercase tracking-wider text-[color:var(--slate-light)]">Renovação</span>
+                    <strong className="text-[color:var(--text-main)]">{acc.renewalDate || "—"}</strong>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="block text-[9px] uppercase tracking-wider text-[color:var(--slate-light)]">Objetivo Principal</span>
+                    <span className="line-clamp-2 text-[color:var(--text-main)]">{acc.mainGoal || "—"}</span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="block text-[9px] uppercase tracking-wider text-[color:var(--slate-light)]">Região</span>
+                    <span className="line-clamp-1 text-[color:var(--text-main)]">{acc.targetRegion || (c.city ? `${c.city}/${c.uf || ""}` : "—")}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 💰 MÍDIA & ORÇAMENTO */}
+              <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-3">
+                <div className="mb-2 flex items-center gap-1.5 font-display text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
+                  <DollarSign className="size-3.5" /> Mídia & Orçamento
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div>
+                    <span className="block text-[9px] uppercase tracking-wider text-[color:var(--slate-light)]">Aporte Mensal</span>
+                    <strong className="font-mono text-[color:var(--gold-accent)]">
+                      {acc.monthlyInvestment ? brl(acc.monthlyInvestment) : brl(c.closedValue || c.proposalValue || 0)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="block text-[9px] uppercase tracking-wider text-[color:var(--slate-light)]">Forma de Pagamento</span>
+                    <span className="text-[color:var(--text-main)]">{acc.paymentMethod || "—"}</span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {activeTab === "ids" && (
+            <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-3">
+              <div className="mb-2.5 flex items-center justify-between font-display text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
+                <span className="inline-flex items-center gap-1.5"><Wrench className="size-3.5" /> Identificadores Técnicos</span>
+              </div>
+              <div className="space-y-2 font-mono text-[10px]">
+                <div className="flex items-center justify-between rounded bg-[#0d0d0f]/50 p-2">
+                  <span className="truncate text-[color:var(--slate-light)]">Google Ads: <strong className="text-[color:var(--text-main)]">{acc.googleAdsId || "—"}</strong></span>
+                  {acc.googleAdsId && <button onClick={() => onCopy(acc.googleAdsId, "ID Google Ads")} className="p-1 hover:text-[color:var(--gold-accent)]"><Copy className="size-3" /></button>}
+                </div>
+                <div className="flex items-center justify-between rounded bg-[#0d0d0f]/50 p-2">
+                  <span className="truncate text-[color:var(--slate-light)]">BM Meta: <strong className="text-[color:var(--text-main)]">{acc.metaBmId || "—"}</strong></span>
+                  {acc.metaBmId && <button onClick={() => onCopy(acc.metaBmId, "ID BM Meta")} className="p-1 hover:text-[color:var(--gold-accent)]"><Copy className="size-3" /></button>}
+                </div>
+                <div className="flex items-center justify-between rounded bg-[#0d0d0f]/50 p-2">
+                  <span className="truncate text-[color:var(--slate-light)]">Conta Meta: <strong className="text-[color:var(--text-main)]">{acc.metaAdAccountId || "—"}</strong></span>
+                  {acc.metaAdAccountId && <button onClick={() => onCopy(acc.metaAdAccountId, "ID Conta Meta")} className="p-1 hover:text-[color:var(--gold-accent)]"><Copy className="size-3" /></button>}
+                </div>
+                <div className="flex items-center justify-between rounded bg-[#0d0d0f]/50 p-2">
+                  <span className="truncate text-[color:var(--slate-light)]">GTM/GA4: <strong className="text-[color:var(--text-main)]">{acc.gtmGa4Id || "—"}</strong></span>
+                  {acc.gtmGa4Id && <button onClick={() => onCopy(acc.gtmGa4Id, "ID GTM/GA4")} className="p-1 hover:text-[color:var(--gold-accent)]"><Copy className="size-3" /></button>}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "contato" && (
+            <>
+              <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-3">
+                <div className="mb-2 flex items-center gap-1.5 font-display text-[10px] font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">
+                  <MessageSquare className="size-3.5" /> Contato & Operação
+                </div>
+                <div className="space-y-1.5 text-[11px]">
+                  <div>Interlocutor: <strong className="text-[color:var(--text-main)]">{acc.interlocutorName || c.name}</strong></div>
+                  <div>
+                    WhatsApp:{" "}
+                    {whatsappNumber ? (
+                      <a
+                        href={`https://wa.me/55${whatsappNumber.replace(/\D/g, "")}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-mono text-emerald-400 hover:underline"
+                      >
+                        {maskWhatsapp(whatsappNumber)}
+                      </a>
+                    ) : (
+                      " Sem número"
+                    )}
+                  </div>
+                  <div>Responsável: <span className="text-[color:var(--slate-light)]">{acc.mediaResponsible || c.responsible || "—"}</span></div>
+                </div>
+              </div>
+
+              {acc.accountNotes ? (
+                <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-[11px]">
+                  <div className="font-bold text-amber-400">📌 Notas da Conta:</div>
+                  <p className="mt-1 whitespace-pre-line text-[color:var(--slate-light)]">{acc.accountNotes}</p>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-dashed border-[color:var(--border-card)] p-3 text-center text-[10px] text-[color:var(--slate-light)]">
+                  Nenhuma nota registrada.
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* BARRA DE AÇÕES DO CARD */}
+      <div className="mt-4 flex items-center justify-between border-t border-[color:var(--border-card)] pt-3 shrink-0">
+        <button
+          onClick={() => onEdit(c)}
+          className="btn-ghost inline-flex items-center gap-1.5 text-xs text-[color:var(--gold-accent)]"
+        >
+          <Edit3 className="size-3.5" /> Editar Ficha
+        </button>
+
+        {isChurn ? (
+          <button
+            onClick={() => onReactivate(c)}
+            className="btn-ghost inline-flex items-center gap-1 text-xs text-emerald-400 hover:bg-emerald-500/10"
+          >
+            <RotateCcw className="size-3.5" /> Reativar
+          </button>
+        ) : (
+          <button
+            onClick={() => onChurn(c)}
+            className="btn-ghost inline-flex items-center gap-1 text-xs text-rose-400 hover:bg-rose-500/10"
+          >
+            <UserX className="size-3.5" /> Churn
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
