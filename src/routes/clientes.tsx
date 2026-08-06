@@ -468,8 +468,32 @@ function ClientesV3Page() {
 
 function EditClientAccountModal({ client, onClose }: { client: Client; onClose: () => void }) {
   const updateClientMut = useUpdateClient();
-  const { notify } = useDialogs();
+  const { confirm, notify } = useDialogs();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+
+  const handleCloseAttempt = async () => {
+    if (isDirty) {
+      const ok = await confirm({
+        title: "Descartar alterações?",
+        description: "Você possui informações modificadas na Ficha Técnica. Se fechar agora, as alterações serão perdidas.",
+        confirmLabel: "Descartar",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+    onClose();
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        void handleCloseAttempt();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isDirty]);
 
   const [form, setForm] = useState({
     name: client.name ?? "",
@@ -496,6 +520,11 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
     mediaResponsible: client.accountData?.mediaResponsible ?? "",
     accountNotes: client.accountData?.accountNotes ?? "",
   });
+
+  const updateFormState = (patch: Partial<typeof form>) => {
+    setForm((prev) => ({ ...prev, ...patch }));
+    setIsDirty(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -549,7 +578,7 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
   return createPortal(
     <div
       className="fixed inset-0 z-[100] grid place-items-center overflow-y-auto bg-black/80 p-4 backdrop-blur-md animate-tab-in"
-      onClick={onClose}
+      onClick={handleCloseAttempt}
     >
       <div
         className="glass-card animate-scale-in max-h-[90vh] w-full max-w-4xl overflow-y-auto p-6 text-left"
@@ -560,7 +589,7 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
             <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[color:var(--gold-accent)]">Ficha Técnica da Conta</span>
             <h3 className="font-display text-xl font-bold">{client.name} — Editar Parâmetros</h3>
           </div>
-          <button onClick={onClose} className="btn-ghost !p-1.5"><X className="size-4" /></button>
+          <button onClick={handleCloseAttempt} className="btn-ghost !p-1.5"><X className="size-4" /></button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-6">
@@ -720,7 +749,7 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
 
 function AddClientAccountModal({ onClose }: { onClose: () => void }) {
   const createClientMut = useCreateClient();
-  const { notify } = useDialogs();
+  const { confirm, notify } = useDialogs();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [form, setForm] = useState({
@@ -735,6 +764,40 @@ function AddClientAccountModal({ onClose }: { onClose: () => void }) {
     websiteUrl: "",
     accountNotes: "",
   });
+
+  const isDirty = Boolean(
+    form.name.trim() ||
+      form.company.trim() ||
+      form.whatsapp.trim() ||
+      form.email.trim() ||
+      form.driveFolderUrl.trim() ||
+      form.lookerStudioUrl.trim() ||
+      form.websiteUrl.trim() ||
+      form.accountNotes.trim()
+  );
+
+  const handleCloseAttempt = async () => {
+    if (isDirty) {
+      const ok = await confirm({
+        title: "Descartar cadastro?",
+        description: "Você possui informações inseridas. Se fechar agora, o cadastro não será salvo.",
+        confirmLabel: "Descartar",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+    onClose();
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        void handleCloseAttempt();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isDirty]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -783,14 +846,14 @@ function AddClientAccountModal({ onClose }: { onClose: () => void }) {
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] grid place-items-center overflow-y-auto bg-black/80 p-4 backdrop-blur-md animate-tab-in" onClick={onClose}>
+    <div className="fixed inset-0 z-[100] grid place-items-center overflow-y-auto bg-black/80 p-4 backdrop-blur-md animate-tab-in" onClick={handleCloseAttempt}>
       <div className="glass-card animate-scale-in max-h-[90vh] w-full max-w-2xl overflow-y-auto p-6 text-left" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[color:var(--border-card)] pb-3">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[color:var(--gold-accent)]">Novo Registro</span>
             <h3 className="font-display text-xl font-bold">Cadastrar Cliente de Fato</h3>
           </div>
-          <button onClick={onClose} className="btn-ghost !p-1.5"><X className="size-4" /></button>
+          <button onClick={handleCloseAttempt} className="btn-ghost !p-1.5"><X className="size-4" /></button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">

@@ -14,7 +14,7 @@ import {
 } from "@dnd-kit/core";
 import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight, Users, Edit3 } from "lucide-react";
 
 import { DEFAULT_COLUMNS, type Client, type StageKey, type RevenueType, type PipelineColumn } from "@/lib/db";
 import {
@@ -89,6 +89,8 @@ function ProgressoPage() {
   const [landedId, setLandedId] = useState<string | null>(null);
   const [upsellTarget, setUpsellTarget] = useState<Client | null>(null);
   const landedTimerRef = useRef<number | null>(null);
+
+  const [viewingClient, setViewingClient] = useState<Client | null>(null);
 
   useEffect(() => {
     return () => {
@@ -253,6 +255,7 @@ function ProgressoPage() {
                 }}
                 onScope={(c) => navigate({ to: "/escopos", search: { clientId: c.id! } })}
                 showPresent={col.key === "diagnostico" || col.key === "proposta"}
+                onClickCard={(c) => setViewingClient(c)}
               />
             ))}
           </div>
@@ -262,6 +265,15 @@ function ProgressoPage() {
         </DragOverlay>
       </DndContext>
 
+      {viewingClient && (
+        <LeadDetailsModal
+          client={viewingClient}
+          niches={niches}
+          onClose={() => setViewingClient(null)}
+          onScope={(c) => navigate({ to: "/escopos", search: { clientId: c.id! } })}
+          onDelete={deleteClient}
+        />
+      )}
 
       {pendingMove && (
         <StageDeltaModal
@@ -414,9 +426,10 @@ type ColumnProps = {
   onFinishOneOff: (c: Client) => void;
   onConvertUpsell: (c: Client) => void;
   showPresent: boolean;
+  onClickCard?: (c: Client) => void;
 };
 
-function Column({ stage, label, color, items, isOver, draggingFrom, landedId, onDelete, onPresent, onScope, onFinishOneOff, onConvertUpsell, showPresent }: ColumnProps) {
+function Column({ stage, label, color, items, isOver, draggingFrom, landedId, onDelete, onPresent, onScope, onFinishOneOff, onConvertUpsell, showPresent, onClickCard }: ColumnProps) {
   const { setNodeRef } = useDroppable({ id: `col:${stage}` });
   const total = items.reduce((s, c) => s + (c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0), 0);
   const landedHere = landedId != null && items.some((c) => c.id === landedId);
@@ -454,6 +467,7 @@ function Column({ stage, label, color, items, isOver, draggingFrom, landedId, on
               onFinishOneOff={onFinishOneOff}
               onConvertUpsell={onConvertUpsell}
               showPresent={showPresent}
+              onClickCard={onClickCard}
             />
           ))}
           {items.length === 0 && !willReceive && (
@@ -472,6 +486,7 @@ type CardActions = {
   onFinishOneOff?: (c: Client) => void;
   onConvertUpsell?: (c: Client) => void;
   showPresent?: boolean;
+  onClickCard?: (c: Client) => void;
 };
 
 function SortableCard(props: CardActions & { client: Client; landed?: boolean }) {
@@ -489,7 +504,7 @@ function daysLeft(due?: number) {
   return Math.ceil((due - Date.now()) / 86400000);
 }
 
-function ClientCard({ client, onDelete, onPresent, onScope, onFinishOneOff, onConvertUpsell, showPresent, dragging }: CardActions & { client: Client; dragging?: boolean }) {
+function ClientCard({ client, onDelete, onPresent, onScope, onFinishOneOff, onConvertUpsell, showPresent, onClickCard, dragging }: CardActions & { client: Client; dragging?: boolean }) {
   const isTransactional = client.revenueType === "transactional";
   const isClient = client.stage === "cliente";
   const inUpsell = client.stage === "upsell";
@@ -505,7 +520,10 @@ function ClientCard({ client, onDelete, onPresent, onScope, onFinishOneOff, onCo
         : { label: "Lead", color: "var(--gold-accent)" };
 
   return (
-    <div className={`glass-card select-none p-3 ${dragging ? "kb-card--overlay gold-glow" : ""}`}>
+    <div
+      onClick={() => onClickCard?.(client)}
+      className={`glass-card cursor-pointer hover:border-[color:var(--border-glass)] transition-all select-none p-3 ${dragging ? "kb-card--overlay gold-glow" : ""}`}
+    >
       <div className="mb-1.5 flex items-center justify-between">
         <span
           className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider"
@@ -515,7 +533,7 @@ function ClientCard({ client, onDelete, onPresent, onScope, onFinishOneOff, onCo
           {badge.label}
         </span>
         {onDelete && (
-          <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onDelete(client.id!)} className="text-[color:var(--slate-light)] transition hover:text-[color:var(--danger)]" aria-label="Excluir">
+          <button onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onDelete(client.id!); }} className="text-[color:var(--slate-light)] transition hover:text-[color:var(--danger)]" aria-label="Excluir">
             <Trash2 className="size-3.5" />
           </button>
         )}
@@ -551,22 +569,22 @@ function ClientCard({ client, onDelete, onPresent, onScope, onFinishOneOff, onCo
       {(onPresent || onScope || onFinishOneOff || onConvertUpsell) && (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {showPresent && onPresent && (
-            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onPresent(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--border-glass)] px-2 py-1.5 text-[11px] font-medium text-[color:var(--gold-accent)] transition hover:bg-[color:var(--navy-deep)]">
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onPresent(client); }} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--border-glass)] px-2 py-1.5 text-[11px] font-medium text-[color:var(--gold-accent)] transition hover:bg-[color:var(--navy-deep)]">
               <Play className="size-3" /> Apresentar
             </button>
           )}
           {isTransactional && isClient && onFinishOneOff && (
-            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onFinishOneOff(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--info)]/40 bg-[color:var(--info)]/10 px-2 py-1.5 text-[11px] font-medium text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20">
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onFinishOneOff(client); }} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--info)]/40 bg-[color:var(--info)]/10 px-2 py-1.5 text-[11px] font-medium text-[color:var(--info)] transition hover:bg-[color:var(--info)]/20">
               <CheckCircle2 className="size-3" /> Concluir entrega
             </button>
           )}
           {inUpsell && onConvertUpsell && (
-            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onConvertUpsell(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--gold-accent)]/50 bg-[color:var(--gold-accent)]/12 px-2 py-1.5 text-[11px] font-semibold text-[color:var(--gold-accent)] transition hover:bg-[color:var(--gold-accent)]/22">
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onConvertUpsell(client); }} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--gold-accent)]/50 bg-[color:var(--gold-accent)]/12 px-2 py-1.5 text-[11px] font-semibold text-[color:var(--gold-accent)] transition hover:bg-[color:var(--gold-accent)]/22">
               <ArrowUpRight className="size-3" /> Converter em MRR
             </button>
           )}
           {onScope && (
-            <button onPointerDown={(e) => e.stopPropagation()} onClick={() => onScope(client)} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--border-card)] px-2 py-1.5 text-[11px] font-medium text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)]">
+            <button onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onScope(client); }} className="flex flex-1 items-center justify-center gap-1 rounded-md border border-[color:var(--border-card)] px-2 py-1.5 text-[11px] font-medium text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)]">
               <FileSpreadsheet className="size-3" /> Escopo
             </button>
           )}
@@ -576,27 +594,247 @@ function ClientCard({ client, onDelete, onPresent, onScope, onFinishOneOff, onCo
   );
 }
 
-function Modal({ title, subtitle, onClose, children, footer, wide }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
+function LeadDetailsModal({ client, niches, onClose, onPresent, onScope, onDelete }: { client: Client; niches: any[]; onClose: () => void; onPresent?: (c: Client) => void; onScope?: (c: Client) => void; onDelete?: (id: string) => void }) {
+  const updateClientMut = useUpdateClient();
+  const { notify } = useDialogs();
+  const operator = useOperatorStore((s) => s.operator);
+  const navigate = useNavigate();
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [form, setForm] = useState<Partial<Client>>({ ...client });
+  const [isDirty, setIsDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const updateField = (key: keyof Client, val: any) => {
+    setForm((prev) => ({ ...prev, [key]: val }));
+    setIsDirty(true);
+  };
+
+  const handleSave = async () => {
+    if (!form.name?.trim()) return;
+    setSaving(true);
+    try {
+      await updateClientMut.mutateAsync({
+        id: String(client.id!),
+        patch: form,
+        newHistory: [
+          {
+            at: Date.now(),
+            operator,
+            action: "Dados do lead atualizados via ficha técnica",
+          },
+        ],
+      });
+      notify({ title: "Cadastro do lead atualizado!", tone: "success" });
+      setIsDirty(false);
+      setIsEditing(false);
+    } catch (err: any) {
+      notify({ title: "Erro ao salvar", description: err?.message, tone: "danger" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const nicheName = niches.find((n) => String(n.id) === String(form.nicheId ?? client.nicheId))?.name || "—";
+
+  return (
+    <Modal
+      title={`Ficha do Lead: ${client.name}`}
+      subtitle={client.company ? `Empresa: ${client.company}` : "Detalhes completos, histórico de movimentações e ações rápidas."}
+      onClose={onClose}
+      isDirty={isDirty}
+      wide
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <div className="flex gap-2">
+            {onScope && (
+              <button className="btn-ghost text-xs" onClick={() => { onClose(); onScope(client); }}>
+                <FileSpreadsheet className="size-3.5 mr-1" /> Proposta V3
+              </button>
+            )}
+            {client.stage === "cliente" && (
+              <button className="btn-ghost text-xs text-emerald-400" onClick={() => { onClose(); navigate({ to: "/clientes" }); }}>
+                <Users className="size-3.5 mr-1" /> Ver em Clientes V3
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {isEditing ? (
+              <>
+                <button className="btn-ghost" onClick={() => { setForm({ ...client }); setIsDirty(false); setIsEditing(false); }} disabled={saving}>Cancelar</button>
+                <button className="btn-gold" onClick={handleSave} disabled={saving}>{saving ? "Salvando…" : "Salvar Alterações"}</button>
+              </>
+            ) : (
+              <>
+                <button className="btn-ghost" onClick={onClose}>Fechar</button>
+                <button className="btn-gold" onClick={() => setIsEditing(true)}>Editar Dados</button>
+              </>
+            )}
+          </div>
+        </div>
+      }
+    >
+      <div className="space-y-5 text-left">
+        <section className="rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-4">
+          <h4 className="mb-3 font-display text-xs font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Identificação & Contato</h4>
+          {isEditing ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Nome completo" required>
+                <input className="input-field" value={form.name ?? ""} onChange={(e) => updateField("name", e.target.value)} />
+              </Field>
+              <Field label="Empresa">
+                <input className="input-field" value={form.company ?? ""} onChange={(e) => updateField("company", e.target.value)} />
+              </Field>
+              <Field label="WhatsApp">
+                <input className="input-field" value={form.whatsapp ?? ""} onChange={(e) => updateField("whatsapp", maskWhatsapp(e.target.value))} />
+              </Field>
+              <Field label="E-mail">
+                <input className="input-field" value={form.email ?? ""} onChange={(e) => updateField("email", e.target.value)} />
+              </Field>
+              <Field label="CNPJ / CPF">
+                <input className="input-field" value={form.cpfCnpj ?? ""} onChange={(e) => updateField("cpfCnpj", maskCpfCnpj(e.target.value))} />
+              </Field>
+              <Field label="Responsável">
+                <input className="input-field" value={form.responsible ?? ""} onChange={(e) => updateField("responsible", e.target.value)} />
+              </Field>
+              <Field label="Nicho">
+                <SelectField value={form.nicheId ?? ""} onChange={(v) => updateField("nicheId", v)} options={[{ value: "", label: "Selecione…" }, ...niches.map((n) => ({ value: String(n.id), label: n.name }))]} />
+              </Field>
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="Cidade">
+                  <input className="input-field" value={form.city ?? ""} onChange={(e) => updateField("city", e.target.value)} />
+                </Field>
+                <Field label="UF">
+                  <input className="input-field uppercase" maxLength={2} value={form.uf ?? ""} onChange={(e) => updateField("uf", e.target.value.toUpperCase())} />
+                </Field>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Nome</span><strong>{client.name}</strong></div>
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Empresa</span><span>{client.company || "—"}</span></div>
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">WhatsApp</span><span>{client.whatsapp || "—"}</span></div>
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">E-mail</span><span>{client.email || "—"}</span></div>
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">CNPJ/CPF</span><span>{client.cpfCnpj || "—"}</span></div>
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Nicho</span><span>{nicheName}</span></div>
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Cidade / UF</span><span>{client.city ? `${client.city}/${client.uf || ""}` : "—"}</span></div>
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Responsável</span><span>{client.responsible || "—"}</span></div>
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-4">
+          <h4 className="mb-3 font-display text-xs font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Valores & Faturamento</h4>
+          {isEditing ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Field label="Valor Estimado">
+                <CurrencyInput value={form.estimatedValue} onChange={(v) => updateField("estimatedValue", v)} />
+              </Field>
+              <Field label="Valor da Proposta">
+                <CurrencyInput value={form.proposalValue} onChange={(v) => updateField("proposalValue", v)} />
+              </Field>
+              <Field label="Valor Fechado (Mensal)">
+                <CurrencyInput value={form.closedValue} onChange={(v) => updateField("closedValue", v)} />
+              </Field>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-3 text-xs">
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Estimado</span><strong className="text-[color:var(--gold-accent)]">{brl(client.estimatedValue ?? 0)}</strong></div>
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Proposta</span><strong className="text-[color:var(--gold-accent)]">{brl(client.proposalValue ?? 0)}</strong></div>
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Fechado</span><strong className="text-emerald-400">{brl(client.closedValue ?? 0)}</strong></div>
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-4">
+          <h4 className="mb-3 font-display text-xs font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Histórico de Movimentações</h4>
+          <div className="max-h-44 space-y-2 overflow-y-auto pr-1 text-xs">
+            {client.history && client.history.length > 0 ? (
+              client.history.map((h, i) => (
+                <div key={h.id ?? i} className="flex items-start justify-between rounded border border-[color:var(--border-card)] bg-[#0d0d0f]/60 p-2 text-[11px]">
+                  <div>
+                    <span className="font-semibold text-[color:var(--text-main)]">{h.action}</span>
+                    {h.from && h.to && (
+                      <span className="ml-1 text-[color:var(--slate-light)]">({h.from} → {h.to})</span>
+                    )}
+                    <span className="block text-[10px] text-[color:var(--slate-light)]">Por: {h.operator || "Operador"}</span>
+                  </div>
+                  <span className="text-[10px] text-[color:var(--slate-light)]">{new Date(h.at).toLocaleDateString("pt-BR")} {new Date(h.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+                </div>
+              ))
+            ) : (
+              <p className="text-xs text-[color:var(--slate-light)]">Nenhuma movimentação registrada.</p>
+            )}
+          </div>
+        </section>
+      </div>
+    </Modal>
+  );
+}
+
+function Modal({
+  title,
+  subtitle,
+  onClose,
+  children,
+  footer,
+  wide,
+  isDirty = false,
+}: {
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+  wide?: boolean;
+  isDirty?: boolean;
+}) {
   const [mounted, setMounted] = useState(false);
+  const { confirm } = useDialogs();
+
+  const handleCloseAttempt = async () => {
+    if (isDirty) {
+      const ok = await confirm({
+        title: "Descartar alterações?",
+        description: "Existem informações preenchidas no formulário. Se fechar agora, os dados serão perdidos.",
+        confirmLabel: "Descartar",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+    onClose();
+  };
 
   useEffect(() => {
     setMounted(true);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        void handleCloseAttempt();
+      }
+    };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
-  }, [onClose]);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [isDirty, onClose]);
 
   if (!mounted) return null;
 
-  return (
-    createPortal(<div className="fixed inset-0 z-[90] grid min-h-dvh place-items-center overflow-y-auto bg-[color:var(--modal-backdrop)] p-3 backdrop-blur-sm sm:p-4" onClick={onClose}>
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[90] grid min-h-dvh place-items-center overflow-y-auto bg-[color:var(--modal-backdrop)] p-3 backdrop-blur-sm sm:p-4"
+      onClick={handleCloseAttempt}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`glass-card animate-scale-in my-auto flex w-full ${wide ? "max-w-3xl" : "max-w-md"} max-h-[calc(100dvh-2rem)] flex-col overflow-hidden shadow-2xl`}
+        className={`glass-card animate-scale-in my-auto flex w-full ${
+          wide ? "max-w-3xl" : "max-w-md"
+        } max-h-[calc(100dvh-2rem)] flex-col overflow-hidden shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 border-b border-[color:var(--border-card)] px-4 py-3 sm:px-6 sm:py-4">
@@ -606,7 +844,7 @@ function Modal({ title, subtitle, onClose, children, footer, wide }: { title: st
           </div>
           <button
             aria-label="Fechar"
-            onClick={onClose}
+            onClick={handleCloseAttempt}
             className="shrink-0 rounded-md p-1.5 text-[color:var(--slate-light)] transition hover:bg-[color:var(--navy-deep)] hover:text-[color:var(--text-main)]"
           >
             <X className="size-4" />
@@ -619,7 +857,8 @@ function Modal({ title, subtitle, onClose, children, footer, wide }: { title: st
           </div>
         )}
       </div>
-    </div>, document.body)
+    </div>,
+    document.body
   );
 }
 

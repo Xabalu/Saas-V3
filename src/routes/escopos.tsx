@@ -364,6 +364,13 @@ function PropostasV3Page() {
     setPlanoCode((planos.find((p) => p.isDefault) ?? planos.find((p) => p.code === DEFAULT_CODE) ?? planos[0])?.code ?? "");
   }, [planos, planoCode]);
 
+  useEffect(() => {
+    if (clientId && clients.length > 0 && (!selectedClientId || selectedClientId !== clientId)) {
+      const match = clients.find((c) => String(c.id) === String(clientId));
+      if (match) setSelectedClientId(match.id!);
+    }
+  }, [clientId, clients, selectedClientId]);
+
   const plano = useMemo(() => planos.find((p) => p.code === planoCode) ?? planos[0], [planos, planoCode]);
   const client = selectedClientId ? clients.find((c) => String(c.id) === String(selectedClientId)) : preSelected;
   const clientDisplay = companyName.trim() || client?.company || client?.name || "";
