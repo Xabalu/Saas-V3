@@ -14,7 +14,7 @@ import {
 } from "@dnd-kit/core";
 import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight, Users, Edit3 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight, Users, Edit3, Calendar } from "lucide-react";
 
 import { DEFAULT_COLUMNS, type Client, type StageKey, type RevenueType, type PipelineColumn } from "@/lib/db";
 import {
@@ -73,7 +73,7 @@ const REQUIREMENTS: Partial<Record<StageKey, DeltaRequirement>> = {
 function isFieldEmpty(client: Client, field: keyof Client): boolean {
   if (field === "proposalValue") {
     const val = client.proposalValue ?? client.estimatedValue;
-    return val === undefined || val === null || val === "" || Number.isNaN(val) || Number(val) <= 0;
+    return val === undefined || val === null || Number.isNaN(val) || Number(val) <= 0;
   }
   if (field === "reuniao2Date") {
     const val = client.reuniao2Date ?? client.accountData?.reuniao2Date;
@@ -829,7 +829,7 @@ function LeadDetailsModal({ client, niches, onClose, onPresent, onScope, onDelet
           <div className="max-h-44 space-y-2 overflow-y-auto pr-1 text-xs">
             {client.history && client.history.length > 0 ? (
               client.history.map((h, i) => (
-                <div key={h.id ?? i} className="flex items-start justify-between rounded border border-[color:var(--border-card)] bg-[#0d0d0f]/60 p-2 text-[11px]">
+                <div key={h.at ? `${h.at}-${i}` : i} className="flex items-start justify-between rounded border border-[color:var(--border-card)] bg-[#0d0d0f]/60 p-2 text-[11px]">
                   <div>
                     <span className="font-semibold text-[color:var(--text-main)]">{h.action}</span>
                     {h.from && h.to && (
