@@ -34,12 +34,17 @@ import {
 // ---------------------------------------------------------------------------
 export const getClients = createServerFn({ method: "GET" }).handler(async () => {
   try {
-    await turso.execute("ALTER TABLE clients ADD COLUMN account_data TEXT;");
-  } catch {}
-  const rs = await turso.execute(
-    `SELECT *, (SELECT json_group_array(json_object('id',id,'operator',operator,'action',action,'from_stage',from_stage,'to_stage',to_stage,'at',at,'delta',delta)) FROM client_history WHERE client_id = clients.id ORDER BY at DESC) as history FROM clients ORDER BY "order" ASC`
-  );
-  return rs.rows.map((r) => rowToClient(r as unknown as Record<string, unknown>));
+    try {
+      await turso.execute("ALTER TABLE clients ADD COLUMN account_data TEXT;");
+    } catch {}
+    const rs = await turso.execute(
+      `SELECT *, (SELECT json_group_array(json_object('id',id,'operator',operator,'action',action,'from_stage',from_stage,'to_stage',to_stage,'at',at,'delta',delta)) FROM client_history WHERE client_id = clients.id ORDER BY at DESC) as history FROM clients ORDER BY "order" ASC`
+    );
+    return rs.rows.map((r) => rowToClient(r as unknown as Record<string, unknown>));
+  } catch (err) {
+    console.error("Error in getClients:", err);
+    return [];
+  }
 });
 
 export const getClient = createServerFn({ method: "GET" })
@@ -151,8 +156,13 @@ export const deleteClient = createServerFn({ method: "POST" })
 // NICHES
 // ---------------------------------------------------------------------------
 export const getNiches = createServerFn({ method: "GET" }).handler(async () => {
-  const rs = await turso.execute("SELECT * FROM niches ORDER BY name ASC");
-  return rs.rows.map((r) => rowToNiche(r as unknown as Record<string, unknown>));
+  try {
+    const rs = await turso.execute("SELECT * FROM niches ORDER BY name ASC");
+    return rs.rows.map((r) => rowToNiche(r as unknown as Record<string, unknown>));
+  } catch (err) {
+    console.error("Error in getNiches:", err);
+    return [];
+  }
 });
 
 export const createNiche = createServerFn({ method: "POST" })
@@ -193,17 +203,22 @@ export const deleteNiche = createServerFn({ method: "POST" })
 // PIPELINE COLUMNS
 // ---------------------------------------------------------------------------
 export const getPipelineColumns = createServerFn({ method: "GET" }).handler(async () => {
-  let rs = await turso.execute('SELECT * FROM pipeline_columns ORDER BY "order" ASC');
-  if (rs.rows.length === 0) {
-    for (const c of DEFAULT_COLUMNS) {
-      await turso.execute({
-        sql: `INSERT INTO pipeline_columns (id, owner_id, key, label, color, "order", created_at) VALUES (?, 'default-owner', ?, ?, ?, ?, datetime('now'))`,
-        args: [generateId(), c.key, c.label, c.color, c.order],
-      });
+  try {
+    let rs = await turso.execute('SELECT * FROM pipeline_columns ORDER BY "order" ASC');
+    if (rs.rows.length === 0) {
+      for (const c of DEFAULT_COLUMNS) {
+        await turso.execute({
+          sql: `INSERT INTO pipeline_columns (id, owner_id, key, label, color, "order", created_at) VALUES (?, 'default-owner', ?, ?, ?, ?, datetime('now'))`,
+          args: [generateId(), c.key, c.label, c.color, c.order],
+        });
+      }
+      rs = await turso.execute('SELECT * FROM pipeline_columns ORDER BY "order" ASC');
     }
-    rs = await turso.execute('SELECT * FROM pipeline_columns ORDER BY "order" ASC');
+    return rs.rows.map((r) => rowToPipelineColumn(r as unknown as Record<string, unknown>));
+  } catch (err) {
+    console.error("Error in getPipelineColumns:", err);
+    return DEFAULT_COLUMNS.map((c) => ({ ...c, id: c.key }));
   }
-  return rs.rows.map((r) => rowToPipelineColumn(r as unknown as Record<string, unknown>));
 });
 
 export const upsertPipelineColumns = createServerFn({ method: "POST" })
@@ -221,27 +236,30 @@ export const upsertPipelineColumns = createServerFn({ method: "POST" })
 // TEMPLATES
 // ---------------------------------------------------------------------------
 export const getTemplates = createServerFn({ method: "GET" }).handler(async () => {
-  const rs = await turso.execute("SELECT * FROM templates ORDER BY created_at DESC");
-  if (!rs.rows.length) return [] as Template[];
-  // Lista leve: nunca traz `image_data_url` (base64 pesado) — só metadados dos
-  // slides. O deck completo é carregado sob demanda por `getTemplate`.
-  const slidesRs = await turso.execute(
-    'SELECT id, template_id, "index", title, body, width, height FROM template_slides ORDER BY "index" ASC'
-  );
-  const byTemplate = new Map<string, ReturnType<typeof rowToSlide>[]>();
-  for (const s of slidesRs.rows) {
-    const row = s as unknown as Record<string, unknown>;
-    const key = String(row.template_id);
-    const list = byTemplate.get(key) ?? [];
-    list.push(rowToSlide(row));
-    byTemplate.set(key, list);
+  try {
+    const rs = await turso.execute("SELECT * FROM templates ORDER BY created_at DESC");
+    if (!rs.rows.length) return [] as Template[];
+    const slidesRs = await turso.execute(
+      'SELECT id, template_id, "index", title, body, width, height FROM template_slides ORDER BY "index" ASC'
+    );
+    const byTemplate = new Map<string, ReturnType<typeof rowToSlide>[]>();
+    for (const s of slidesRs.rows) {
+      const row = s as unknown as Record<string, unknown>;
+      const key = String(row.template_id);
+      const list = byTemplate.get(key) ?? [];
+      list.push(rowToSlide(row));
+      byTemplate.set(key, list);
+    }
+    return rs.rows.map((r) => {
+      const row = r as unknown as Record<string, unknown>;
+      const tpl = rowToTemplate(row);
+      tpl.slides = byTemplate.get(String(row.id)) ?? [];
+      return tpl;
+    });
+  } catch (err) {
+    console.error("Error in getTemplates:", err);
+    return [];
   }
-  return rs.rows.map((r) => {
-    const row = r as unknown as Record<string, unknown>;
-    const tpl = rowToTemplate(row);
-    tpl.slides = byTemplate.get(String(row.id)) ?? [];
-    return tpl;
-  });
 });
 
 
@@ -331,20 +349,25 @@ async function ensurePlanosColumns() {
 }
 
 export const getPlanosComerciais = createServerFn({ method: "GET" }).handler(async () => {
-  await ensurePlanosColumns();
-  let rs = await turso.execute('SELECT * FROM planos_comerciais ORDER BY "order" ASC');
-  if (rs.rows.length === 0) {
-    for (const p of DEFAULT_PLANOS_V3) {
-      const id = generateId();
-      const now = new Date().toISOString();
-      await turso.execute({
-        sql: `INSERT OR IGNORE INTO planos_comerciais (id, owner_id, code, name, subtitle, variant, multi, tagline, price, setup, assessoria, combustivel_google, combustivel_meta, "order", is_default, custom_html, html_file_name, use_custom_html, doc, created_at, updated_at) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        args: [id, p.code, p.name, p.subtitle, p.variant, p.multi ? 1 : 0, p.tagline, p.price, p.setup, p.assessoria, p.combustivelGoogle, p.combustivelMeta, p.order, p.isDefault ? 1 : 0, p.customHtml ?? null, p.htmlFileName ?? null, p.useCustomHtml ? 1 : 0, p.doc ? JSON.stringify(p.doc) : null, now, now],
-      });
+  try {
+    await ensurePlanosColumns();
+    let rs = await turso.execute('SELECT * FROM planos_comerciais ORDER BY "order" ASC');
+    if (rs.rows.length === 0) {
+      for (const p of DEFAULT_PLANOS_V3) {
+        const id = generateId();
+        const now = new Date().toISOString();
+        await turso.execute({
+          sql: `INSERT OR IGNORE INTO planos_comerciais (id, owner_id, code, name, subtitle, variant, multi, tagline, price, setup, assessoria, combustivel_google, combustivel_meta, "order", is_default, custom_html, html_file_name, use_custom_html, doc, created_at, updated_at) VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [id, p.code, p.name, p.subtitle, p.variant, p.multi ? 1 : 0, p.tagline, p.price, p.setup, p.assessoria, p.combustivelGoogle, p.combustivelMeta, p.order, p.isDefault ? 1 : 0, p.customHtml ?? null, p.htmlFileName ?? null, p.useCustomHtml ? 1 : 0, p.doc ? JSON.stringify(p.doc) : null, now, now],
+        });
+      }
+      rs = await turso.execute('SELECT * FROM planos_comerciais ORDER BY "order" ASC');
     }
-    rs = await turso.execute('SELECT * FROM planos_comerciais ORDER BY "order" ASC');
+    return rs.rows.map((r) => rowToPlanoComercial(r as unknown as Record<string, unknown>));
+  } catch (err) {
+    console.error("Error in getPlanosComerciais:", err);
+    return DEFAULT_PLANOS_V3.map((p, idx) => ({ ...p, id: `default-${idx}` }));
   }
-  return rs.rows.map((r) => rowToPlanoComercial(r as unknown as Record<string, unknown>));
 });
 
 export const createPlanoComercial = createServerFn({ method: "POST" })
