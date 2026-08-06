@@ -56,7 +56,7 @@ function useCountUp(value: number, duration = 900) {
   return display;
 }
 
-function DashboardPage() {
+export function DashboardPage() {
   const { notify } = useDialogs();
   const { data: clients = [], isLoading: loadingClients } = useClients();
   const { data: niches = [], isLoading: loadingNiches } = useNiches();

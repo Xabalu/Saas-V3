@@ -6,7 +6,11 @@ const errorMiddleware = createMiddleware().server(async ({ next }) => {
   try {
     return await next();
   } catch (error) {
-    if (error != null && typeof error === "object" && "statusCode" in error) {
+    if (
+      error != null &&
+      typeof error === "object" &&
+      ("statusCode" in error || "status" in error || "isRedirect" in error || "to" in error || "href" in error)
+    ) {
       throw error;
     }
     console.error(error);
