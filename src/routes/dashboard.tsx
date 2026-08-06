@@ -118,7 +118,7 @@ export function DashboardPage() {
           <h1 className="font-display text-3xl uppercase leading-none md:text-[2.6rem]">Visão Geral</h1>
           <p className="mt-3 flex items-center gap-2 text-sm text-[color:var(--slate-light)]">
             <span className="inline-block size-2 rounded-full bg-[color:var(--success)] animate-live-dot" />
-            Monitoramento executivo em tempo real
+            Monitoramento executivo em tempo real.
           </p>
         </div>
         <div className="flex items-center gap-3">
