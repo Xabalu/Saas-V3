@@ -208,7 +208,7 @@ export function PlanSheet({
 
         <div className="mt-2 space-y-2 text-[11px] leading-relaxed text-[#0f172a]">
           {doc.lines.map((l, i) => (
-            <div key={l.id} className="group/line relative">
+            <div key={l.id} className="group/line relative break-inside-avoid">
               {editable && (
                 <div className="no-print absolute -left-7 top-0 flex flex-col gap-1 opacity-0 transition group-hover/line:opacity-100">
                   <button
@@ -292,7 +292,7 @@ export function PlanSheet({
               const upd = (patch: Partial<typeof r>) =>
                 set("rows", doc.rows.map((x) => (x.id === r.id ? { ...x, ...patch } : x)));
               return (
-                <tr key={r.id} className="border-b border-[#0f172a]/10 align-top">
+                <tr key={r.id} className="border-b border-[#0f172a]/10 align-top break-inside-avoid">
                   <td className="py-2 pr-2 text-[#0f172a]">
                     <Editable editable={editable} value={r.item} onChange={(v) => upd({ item: v })} />
                   </td>

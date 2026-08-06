@@ -232,36 +232,37 @@ export const HTML_TOKENS = [
 ];
 
 /** Iframe isolado (srcDoc) para renderizar HTML customizado com suporte total a estilos, CSS, fontes e layout. */
-function CustomHtmlIframe({ html, className = "" }: { html: string; className?: string }) {
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+const CustomHtmlIframe = forwardRef<HTMLIFrameElement, { html: string; className?: string }>(
+  ({ html, className = "" }, ref) => {
+    const internalRef = useRef<HTMLIFrameElement | null>(null);
+    useImperativeHandle(ref, () => internalRef.current!, []);
 
-  const fullDoc = useMemo(() => {
-    const isFullDoc = /^\s*<!DOCTYPE|^\s*<html/i.test(html);
-    const fontPreloads = `
-      <link rel="preconnect" href="https://fonts.googleapis.com">
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-      <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Hind:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=Montserrat:wght@300;400;500;600;700;800&family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
-      <style>
-        *, *::before, *::after { box-sizing: border-box; }
-        html, body {
-          -webkit-print-color-adjust: exact !important;
-          print-color-adjust: exact !important;
+    const fullDoc = useMemo(() => {
+      const isFullDoc = /^\s*<!DOCTYPE|^\s*<html/i.test(html);
+      const fontPreloads = `
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Hind:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=Montserrat:wght@300;400;500;600;700;800&family=Poppins:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+        <style>
+          *, *::before, *::after { box-sizing: border-box; }
+          html, body {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+        </style>
+      `;
+
+      if (isFullDoc) {
+        if (/<head>/i.test(html)) {
+          return html.replace(/<head>/i, `<head>${fontPreloads}`);
         }
-      </style>
-    `;
-
-    if (isFullDoc) {
-      if (/<head>/i.test(html)) {
-        return html.replace(/<head>/i, `<head>${fontPreloads}`);
+        return html;
       }
-      return html;
-    }
 
-    // Se possui tags <head> separadas produzidas pelo sanitizeHtml
-    if (/<head>[\s\S]*<\/head>/i.test(html)) {
-      const headContent = html.match(/<head>([\s\S]*)<\/head>/i)?.[1] || "";
-      const bodyContent = html.replace(/<head>[\s\S]*<\/head>/i, "").replace(/<\/?body>/g, "");
-      return `<!DOCTYPE html>
+      if (/<head>[\s\S]*<\/head>/i.test(html)) {
+        const headContent = html.match(/<head>([\s\S]*)<\/head>/i)?.[1] || "";
+        const bodyContent = html.replace(/<head>[\s\S]*<\/head>/i, "").replace(/<\/?body>/g, "");
+        return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
@@ -273,9 +274,9 @@ function CustomHtmlIframe({ html, className = "" }: { html: string; className?: 
   ${bodyContent}
 </body>
 </html>`;
-    }
+      }
 
-    return `<!DOCTYPE html>
+      return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
@@ -286,55 +287,57 @@ function CustomHtmlIframe({ html, className = "" }: { html: string; className?: 
   ${html}
 </body>
 </html>`;
-  }, [html]);
+    }, [html]);
 
-  useEffect(() => {
-    const iframe = iframeRef.current;
-    if (!iframe) return;
+    useEffect(() => {
+      const iframe = internalRef.current;
+      if (!iframe) return;
 
-    let observer: MutationObserver | null = null;
+      let observer: MutationObserver | null = null;
 
-    const adjustHeight = () => {
+      const adjustHeight = () => {
+        try {
+          if (iframe.contentWindow && iframe.contentDocument?.body) {
+            const height = Math.max(
+              iframe.contentDocument.body.scrollHeight,
+              iframe.contentDocument.documentElement.scrollHeight,
+              1122
+            );
+            iframe.style.height = `${height}px`;
+          }
+        } catch { }
+      };
+
+      iframe.addEventListener("load", adjustHeight);
+
+      const timers = [50, 150, 350, 800, 1500].map((ms) => setTimeout(adjustHeight, ms));
+
       try {
-        if (iframe.contentWindow && iframe.contentDocument?.body) {
-          const height = Math.max(
-            iframe.contentDocument.body.scrollHeight,
-            iframe.contentDocument.documentElement.scrollHeight,
-            1122
-          );
-          iframe.style.height = `${height}px`;
+        if (iframe.contentDocument?.body) {
+          observer = new MutationObserver(adjustHeight);
+          observer.observe(iframe.contentDocument.body, { childList: true, subtree: true, attributes: true });
         }
       } catch { }
-    };
 
-    iframe.addEventListener("load", adjustHeight);
+      return () => {
+        iframe.removeEventListener("load", adjustHeight);
+        timers.forEach(clearTimeout);
+        if (observer) observer.disconnect();
+      };
+    }, [fullDoc]);
 
-    const timers = [50, 150, 350, 800, 1500].map((ms) => setTimeout(adjustHeight, ms));
-
-    try {
-      if (iframe.contentDocument?.body) {
-        observer = new MutationObserver(adjustHeight);
-        observer.observe(iframe.contentDocument.body, { childList: true, subtree: true, attributes: true });
-      }
-    } catch { }
-
-    return () => {
-      iframe.removeEventListener("load", adjustHeight);
-      timers.forEach(clearTimeout);
-      if (observer) observer.disconnect();
-    };
-  }, [fullDoc]);
-
-  return (
-    <iframe
-      ref={iframeRef}
-      srcDoc={fullDoc}
-      title="Preview da Proposta HTML"
-      className={`w-[210mm] min-h-[297mm] mx-auto block rounded-lg border-0 bg-white shadow-lg transition-all ${className}`}
-      sandbox="allow-same-origin"
-    />
-  );
-}
+    return (
+      <iframe
+        ref={internalRef}
+        srcDoc={fullDoc}
+        title="Preview da Proposta HTML"
+        className={`w-[210mm] min-h-[297mm] mx-auto block rounded-lg border-0 bg-white shadow-lg transition-all ${className}`}
+        sandbox="allow-same-origin allow-modals"
+      />
+    );
+  }
+);
+CustomHtmlIframe.displayName = "CustomHtmlIframe";
 
 /* ============================================================
    PÁGINA
@@ -344,7 +347,6 @@ function PropostasV3Page() {
   const { clientId } = Route.useSearch();
   const { data: clients = [] } = useClients();
   const preSelected = clients.find((c) => String(c.id) === String(clientId));
-
   const [selectedClientId, setSelectedClientId] = useState<string | number | "">(clientId ?? "");
   const [companyName, setCompanyName] = useState("");
   const [dataEmissao, setDataEmissao] = useState<string>(new Date().toISOString().slice(0, 10));
@@ -352,29 +354,30 @@ function PropostasV3Page() {
   const [statusDoc, setStatusDoc] = useState<string>(STATUS_DOC[0]);
   const [planoCode, setPlanoCode] = useState<string>("");
   const [managing, setManaging] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const { data: planos = [] } = usePlanosComerciais();
 
   useEffect(() => {
     if (!planos.length) return;
     if (planos.some((p) => p.code === planoCode)) return;
-    setPlanoCode((planos.find((p) => p.isDefault) ?? planos.find((p) => p.code === DEFAULT_CODE) ?? planos[0]).code);
+    setPlanoCode((planos.find((p) => p.isDefault) ?? planos.find((p) => p.code === DEFAULT_CODE) ?? planos[0])?.code ?? "");
   }, [planos, planoCode]);
 
-  useEffect(() => {
-    if (!clientId) return;
-    if (clients.some((c) => String(c.id) === String(clientId))) {
-      setSelectedClientId(clientId);
-    }
-  }, [clients, clientId]);
-
-  const plano = useMemo(() => {
-    if (!planos || planos.length === 0) return null;
-    return planos.find((p) => p.code === planoCode) ?? planos[0];
-  }, [planos, planoCode]);
-
+  const plano = useMemo(() => planos.find((p) => p.code === planoCode) ?? planos[0], [planos, planoCode]);
   const client = selectedClientId ? clients.find((c) => String(c.id) === String(selectedClientId)) : preSelected;
   const clientDisplay = companyName.trim() || client?.company || client?.name || "";
+
+  const handlePrint = () => {
+    if (plano?.useCustomHtml && iframeRef.current?.contentWindow) {
+      try {
+        iframeRef.current.contentWindow.focus();
+        iframeRef.current.contentWindow.print();
+        return;
+      } catch { }
+    }
+    window.print();
+  };
 
   const restoreDefaults = () => {
     setCompanyName("");
@@ -386,7 +389,6 @@ function PropostasV3Page() {
 
   return (
     <div className="animate-tab-in mx-auto max-w-[1600px] p-4 md:p-6">
-      {/* ============ HERO / HEADER ============ */}
       <div className="no-print mb-5 rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-surface)] p-5 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
@@ -399,16 +401,14 @@ function PropostasV3Page() {
             <button onClick={restoreDefaults} className="btn-ghost press inline-flex items-center gap-2">
               <RotateCcw className="size-4" /> Restaurar Padrões
             </button>
-            <button onClick={() => window.print()} className="btn-gold press inline-flex items-center gap-2">
+            <button onClick={handlePrint} className="btn-gold press inline-flex items-center gap-2">
               <Printer className="size-4" /> Gerar PDF Corporativo (A4)
             </button>
           </div>
         </div>
       </div>
 
-      {/* ============ 2-COLUMN LAYOUT ============ */}
       <div className="grid gap-5 lg:grid-cols-[minmax(340px,420px)_1fr]">
-        {/* ----- LEFT: FORM ----- */}
         <div className="no-print space-y-5">
           {/* 1. Dados do Cliente / Emissão */}
           <section className="rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-surface)] p-5">
@@ -530,6 +530,7 @@ function PropostasV3Page() {
             {plano ? (
               plano.useCustomHtml && plano.customHtml?.trim() ? (
                 <CustomHtmlIframe
+                  ref={iframeRef}
                   html={sanitizeHtml(
                     applyTokens(plano.customHtml, {
                       plano,
