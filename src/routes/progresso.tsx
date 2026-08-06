@@ -48,15 +48,17 @@ export const Route = createFileRoute("/progresso")({
 /** SLA padrão (em dias) para trabalhar o upsell de um cliente transacional. */
 const UPSELL_SLA_DAYS = 7;
 
-type DeltaRequirement = { field: keyof Client; label: string; type: "text" | "number" | "cpf-cnpj" | "textarea" | "niche" }[];
+type DeltaRequirement = { field: keyof Client; label: string; type: "text" | "number" | "cpf-cnpj" | "textarea" | "niche" | "datetime-local" }[];
 
 const REQUIREMENTS: Partial<Record<StageKey, DeltaRequirement>> = {
   diagnostico: [
+    { field: "reuniao1Date", label: "Data e Horário da Reunião 1 (Diagnóstico)", type: "datetime-local" },
     { field: "nicheId", label: "Nicho de Atuação", type: "niche" },
     { field: "estimatedValue", label: "Valor Estimado (R$)", type: "number" },
     { field: "responsible", label: "Responsável", type: "text" },
   ],
   proposta: [
+    { field: "reuniao2Date", label: "Data e Horário da Reunião 2 (Proposta)", type: "datetime-local" },
     { field: "nicheId", label: "Nicho de Atuação", type: "niche" },
     { field: "proposalValue", label: "Valor da Proposta (R$)", type: "number" },
   ],
@@ -67,6 +69,22 @@ const REQUIREMENTS: Partial<Record<StageKey, DeltaRequirement>> = {
   proposta_excluida: [{ field: "reason", label: "Justificativa", type: "textarea" }],
   proposta_recusada: [{ field: "reason", label: "Justificativa", type: "textarea" }],
 };
+
+function isFieldEmpty(client: Client, field: keyof Client): boolean {
+  if (field === "proposalValue") {
+    const val = client.proposalValue ?? client.estimatedValue;
+    return val === undefined || val === null || val === "" || Number.isNaN(val) || Number(val) <= 0;
+  }
+  if (field === "reuniao2Date") {
+    const val = client.reuniao2Date ?? client.accountData?.reuniao2Date;
+    return !val || !String(val).trim();
+  }
+  const v = client[field];
+  if (typeof v === "number") {
+    return v === undefined || v === null || Number.isNaN(v) || v <= 0;
+  }
+  return v === undefined || v === null || String(v).trim() === "";
+}
 
 function ProgressoPage() {
   const { data: columns = [] } = usePipelineColumns();
@@ -116,13 +134,7 @@ function ProgressoPage() {
   const missingRequired = (client: Client, toStage: StageKey | (string & {})) => {
     const reqs = REQUIREMENTS[toStage as StageKey];
     if (!reqs) return false;
-    return reqs.some((r) => {
-      const v = client[r.field];
-      if (r.type === "number") {
-        return v === undefined || v === null || v === "" || Number.isNaN(v);
-      }
-      return v === undefined || v === null || v === "";
-    });
+    return reqs.some((r) => isFieldEmpty(client, r.field));
   };
 
   const performMove = async (client: Client, toStage: StageKey | (string & {}), delta?: Record<string, string | number | boolean | null>) => {
@@ -133,10 +145,24 @@ function ProgressoPage() {
         ? {
             proposalValue: delta?.proposalValue ? Number(delta.proposalValue) : client.proposalValue || client.estimatedValue || 0,
             nicheId: delta?.nicheId ? String(delta.nicheId) : client.nicheId || (niches[0]?.id ? String(niches[0].id) : undefined),
+            reuniao2Date: delta?.reuniao2Date ? String(delta.reuniao2Date) : client.reuniao2Date || client.accountData?.reuniao2Date,
+          }
+        : {}),
+      ...(toStage === "diagnostico"
+        ? {
+            reuniao1Date: delta?.reuniao1Date ? String(delta.reuniao1Date) : client.reuniao1Date,
           }
         : {}),
       ...(delta ?? {}),
     };
+
+    if (patch.reuniao2Date) {
+      patch.accountData = {
+        ...(client.accountData ?? {}),
+        reuniao2Date: patch.reuniao2Date,
+      };
+    }
+
     const newEntry = { at: Date.now(), operator, action: "move", from: client.stage, to: toStage as StageKey, delta };
     try {
       await updateClientMut.mutateAsync({ id: String(client.id!), patch, newHistory: [newEntry] });
@@ -527,12 +553,25 @@ function daysLeft(due?: number) {
   return Math.ceil((due - Date.now()) / 86400000);
 }
 
+function formatMeetingDate(dtStr?: string) {
+  if (!dtStr) return "";
+  try {
+    const d = new Date(dtStr);
+    if (Number.isNaN(d.getTime())) return dtStr;
+    return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return dtStr;
+  }
+}
+
 function ClientCard({ client, onDelete, onPresent, onScope, onFinishOneOff, onConvertUpsell, showPresent, onClickCard, dragging }: CardActions & { client: Client; dragging?: boolean }) {
   const isTransactional = client.revenueType === "transactional";
   const isClient = client.stage === "cliente";
   const inUpsell = client.stage === "upsell";
   const value = isTransactional && !isClient ? (client.oneOffValue ?? 0) : (client.closedValue ?? client.proposalValue ?? client.estimatedValue ?? 0);
   const sla = daysLeft(client.upsellDueAt);
+  const r1Date = client.reuniao1Date;
+  const r2Date = client.reuniao2Date || client.accountData?.reuniao2Date;
 
   const badge = inUpsell
     ? { label: "Fila de Upsell", color: "var(--warning, #eab308)" }
@@ -567,6 +606,18 @@ function ClientCard({ client, onDelete, onPresent, onScope, onFinishOneOff, onCo
         <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-[color:var(--navy-deep)] px-2 py-1 text-xs font-semibold text-[color:var(--gold-accent)]">
           {brl(value)}
           <span className="text-[9px] font-bold uppercase tracking-wider text-[color:var(--slate-light)]">{isTransactional && !isClient ? "pontual" : "/mês"}</span>
+        </div>
+      )}
+      {r1Date && (
+        <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-[color:var(--gold-accent)]/35 bg-[color:var(--gold-accent)]/10 px-2 py-1 text-[11px] font-semibold text-[color:var(--gold-accent)]">
+          <Calendar className="size-3 shrink-0" />
+          <span className="truncate">Diagnóstico: {formatMeetingDate(r1Date)}</span>
+        </div>
+      )}
+      {r2Date && (
+        <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-[color:var(--info)]/35 bg-[color:var(--info)]/10 px-2 py-1 text-[11px] font-semibold text-[color:var(--info)]">
+          <Calendar className="size-3 shrink-0" />
+          <span className="truncate">Proposta: {formatMeetingDate(r2Date)}</span>
         </div>
       )}
       {isTransactional && client.oneOffService && (
@@ -747,24 +798,28 @@ function LeadDetailsModal({ client, niches, onClose, onPresent, onScope, onDelet
         </section>
 
         <section className="rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-4">
-          <h4 className="mb-3 font-display text-xs font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Valores & Faturamento</h4>
+          <h4 className="mb-3 font-display text-xs font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Valores & Agendamentos</h4>
           {isEditing ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Valor Estimado">
                 <CurrencyInput value={form.estimatedValue} onChange={(v) => updateField("estimatedValue", v)} />
               </Field>
               <Field label="Valor da Proposta">
                 <CurrencyInput value={form.proposalValue} onChange={(v) => updateField("proposalValue", v)} />
               </Field>
-              <Field label="Valor Fechado (Mensal)">
-                <CurrencyInput value={form.closedValue} onChange={(v) => updateField("closedValue", v)} />
+              <Field label="Reunião 1 (Diagnóstico)">
+                <input type="datetime-local" className="input-field" value={form.reuniao1Date ?? ""} onChange={(e) => updateField("reuniao1Date", e.target.value)} />
+              </Field>
+              <Field label="Reunião 2 (Proposta)">
+                <input type="datetime-local" className="input-field" value={form.reuniao2Date ?? form.accountData?.reuniao2Date ?? ""} onChange={(e) => updateField("reuniao2Date", e.target.value)} />
               </Field>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-3 text-xs">
+            <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
               <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Estimado</span><strong className="text-[color:var(--gold-accent)]">{brl(client.estimatedValue ?? 0)}</strong></div>
               <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Proposta</span><strong className="text-[color:var(--gold-accent)]">{brl(client.proposalValue ?? 0)}</strong></div>
-              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Fechado</span><strong className="text-emerald-400">{brl(client.closedValue ?? 0)}</strong></div>
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Reunião Diagnóstico</span><span>{formatMeetingDate(client.reuniao1Date) || "—"}</span></div>
+              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Reunião Proposta</span><span>{formatMeetingDate(client.reuniao2Date || client.accountData?.reuniao2Date) || "—"}</span></div>
             </div>
           )}
         </section>
@@ -887,7 +942,8 @@ function Modal({
 
 function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { client: Client; toStage: StageKey; niches: any[]; onCancel: () => void; onSubmit: (delta: Record<string, string | number | boolean | null>) => void | Promise<void> }) {
   const { confirm } = useDialogs();
-  const reqs = REQUIREMENTS[toStage] ?? [];
+  const allReqs = REQUIREMENTS[toStage] ?? [];
+  const reqs = useMemo(() => allReqs.filter((r) => isFieldEmpty(client, r.field)), [allReqs, client]);
   const [values, setValues] = useState<Record<string, any>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -934,7 +990,7 @@ function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { clie
   };
 
   return (
-    <Modal title={`Complete os dados para mover: ${stageLabels[toStage] ?? toStage}`} onClose={confirmCancel} wide
+    <Modal title={`Informações pendentes: ${stageLabels[toStage] ?? toStage}`} onClose={confirmCancel} wide
       footer={
         <>
           <button className="btn-ghost" onClick={confirmCancel} disabled={submitting}>Cancelar</button>
@@ -945,30 +1001,36 @@ function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { clie
       }
     >
       <div className="space-y-3">
-        {reqs.map((r) => (
-          <div key={String(r.field)}>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">
-              {r.label} <span className="text-[color:var(--gold-accent)]">*</span>
-            </label>
-            {r.type === "niche" ? (
-              <select className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value })); setErrors((err) => ({ ...err, [r.field]: "" })); }}>
-                <option value="">Selecione…</option>
-                {niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
-              </select>
-            ) : r.type === "textarea" ? (
-              <textarea rows={3} className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
-            ) : r.type === "number" ? (
-              <input className="input-field" inputMode="numeric" value={(values[r.field as string] ?? client[r.field]) !== undefined ? brl(values[r.field as string] ?? client[r.field]) : ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: parseBRLInput(e.target.value) })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
-            ) : r.type === "cpf-cnpj" ? (
-              <input className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: maskCpfCnpj(e.target.value) })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
-            ) : (
-              <input className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
-            )}
-            {errors[r.field as string] && (
-              <p className="mt-1 text-[11px] text-[color:var(--danger)]">{errors[r.field as string]}</p>
-            )}
-          </div>
-        ))}
+        {reqs.length === 0 ? (
+          <p className="text-xs text-[color:var(--slate-light)]">Todas as informações necessárias já foram preenchidas previamente.</p>
+        ) : (
+          reqs.map((r) => (
+            <div key={String(r.field)}>
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">
+                {r.label} <span className="text-[color:var(--gold-accent)]">*</span>
+              </label>
+              {r.type === "niche" ? (
+                <select className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value })); setErrors((err) => ({ ...err, [r.field]: "" })); }}>
+                  <option value="">Selecione…</option>
+                  {niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+                </select>
+              ) : r.type === "datetime-local" ? (
+                <input type="datetime-local" className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
+              ) : r.type === "textarea" ? (
+                <textarea rows={3} className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
+              ) : r.type === "number" ? (
+                <input className="input-field" inputMode="numeric" value={(values[r.field as string] ?? client[r.field]) !== undefined ? brl(values[r.field as string] ?? client[r.field]) : ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: parseBRLInput(e.target.value) })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
+              ) : r.type === "cpf-cnpj" ? (
+                <input className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: maskCpfCnpj(e.target.value) })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
+              ) : (
+                <input className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
+              )}
+              {errors[r.field as string] && (
+                <p className="mt-1 text-[11px] text-[color:var(--danger)]">{errors[r.field as string]}</p>
+              )}
+            </div>
+          ))
+        )}
       </div>
     </Modal>
   );

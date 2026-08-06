@@ -78,6 +78,8 @@ export interface Client {
   /** Prazo (epoch ms) da SLA de contato para tentativa de upsell. */
   upsellDueAt?: number;
   responsible?: string;
+  reuniao1Date?: string;
+  reuniao2Date?: string;
   reason?: string;
   accountData?: ClientAccountData;
   order: number;
