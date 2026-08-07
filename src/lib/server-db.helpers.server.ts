@@ -30,6 +30,9 @@ export function safeJsonParse<T>(jsonStr: unknown, fallback: T): T {
 export function rowToClient(r: Record<string, unknown>): Client {
   const rawNiche = r.niche_id ? String(r.niche_id) : undefined;
   const cleanNicheId = rawNiche && rawNiche !== "null" && rawNiche !== "undefined" ? rawNiche : undefined;
+  const accountData = safeJsonParse<Client["accountData"]>(r.account_data, undefined);
+  const legacyR1 = r.reuniao1_date ? String(r.reuniao1_date) : undefined;
+  const legacyR2 = r.reuniao2_date ? String(r.reuniao2_date) : undefined;
 
   return {
     id: r.id != null ? String(r.id) : undefined,
@@ -53,7 +56,13 @@ export function rowToClient(r: Record<string, unknown>): Client {
     upsellDueAt: r.upsell_due_at ? new Date(String(r.upsell_due_at)).getTime() : undefined,
     responsible: r.responsible ? String(r.responsible) : undefined,
     reason: r.reason ? String(r.reason) : undefined,
-    accountData: safeJsonParse(r.account_data, undefined),
+    accountData,
+    reuniao1Date: (accountData as unknown as Record<string, unknown> | undefined)?.reuniao1Date
+      ? String((accountData as unknown as Record<string, unknown>).reuniao1Date)
+      : legacyR1,
+    reuniao2Date: (accountData as unknown as Record<string, unknown> | undefined)?.reuniao2Date
+      ? String((accountData as unknown as Record<string, unknown>).reuniao2Date)
+      : legacyR2,
     order: Number(r.order ?? 0),
     history: safeJsonParse(r.history, []),
     createdAt: new Date(String(r.created_at)).getTime(),

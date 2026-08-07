@@ -84,7 +84,13 @@ export const createClient = createServerFn({ method: "POST" })
         data.oneOffAt ? new Date(data.oneOffAt).toISOString() : null,
         data.upsellDueAt ? new Date(data.upsellDueAt).toISOString() : null,
         data.responsible ?? null, data.reason ?? null,
-        data.accountData ? JSON.stringify(data.accountData) : null,
+        data.accountData || data.reuniao1Date !== undefined || data.reuniao2Date !== undefined
+          ? JSON.stringify({
+              ...(data.accountData ?? {}),
+              ...(data.reuniao1Date !== undefined ? { reuniao1Date: data.reuniao1Date } : {}),
+              ...(data.reuniao2Date !== undefined ? { reuniao2Date: data.reuniao2Date } : {}),
+            })
+          : null,
         now, now,
       ],
     });
@@ -127,7 +133,29 @@ export const updateClient = createServerFn({ method: "POST" })
     if (patch.upsellDueAt !== undefined) { sets.push("upsell_due_at = ?"); args.push(patch.upsellDueAt ? new Date(patch.upsellDueAt).toISOString() : null); }
     if (patch.responsible !== undefined) { sets.push("responsible = ?"); args.push(patch.responsible); }
     if (patch.reason !== undefined) { sets.push("reason = ?"); args.push(patch.reason); }
-    if (patch.accountData !== undefined) {
+    // Datas de reunião são persistidas dentro de account_data (jsonb), pois a
+    // tabela clients não possui colunas dedicadas. Quando o caller envia
+    // reuniao1Date/reuniao2Date no topo do patch (ex.: dashboard), fazemos o
+    // merge no account_data para que a gravação seja real e legível.
+    const hasMeetingDatePatch = patch.reuniao1Date !== undefined || patch.reuniao2Date !== undefined;
+    if (hasMeetingDatePatch) {
+      let existingAccount: Record<string, unknown> = {};
+      try {
+        const cur = await turso.execute({ sql: "SELECT account_data FROM clients WHERE id = ?", args: [id] });
+        const raw = cur.rows[0]?.account_data;
+        if (raw) {
+          const parsed = JSON.parse(String(raw));
+          if (parsed && typeof parsed === "object") existingAccount = parsed as Record<string, unknown>;
+        }
+      } catch {}
+      const merged: Record<string, unknown> = patch.accountData
+        ? { ...(patch.accountData as unknown as Record<string, unknown>) }
+        : { ...existingAccount };
+      if (patch.reuniao1Date !== undefined) merged.reuniao1Date = patch.reuniao1Date;
+      if (patch.reuniao2Date !== undefined) merged.reuniao2Date = patch.reuniao2Date;
+      sets.push("account_data = ?");
+      args.push(JSON.stringify(merged));
+    } else if (patch.accountData !== undefined) {
       sets.push("account_data = ?");
       args.push(patch.accountData ? JSON.stringify(patch.accountData) : null);
     }

@@ -568,6 +568,13 @@ function DashboardMeetingsCalendar() {
   const [viewMode, setViewMode] = useState<"kanban" | "month">("kanban");
   const [selectedMeeting, setSelectedMeeting] = useState<NormalizedMeeting | null>(null);
   const [currentDate, setCurrentDate] = useState(() => new Date());
+  // Realce do destino durante o arrasto (estado, sem redesenho de tema).
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  // Evita que o "click" fantasma após soltar o card abra o modal por engano.
+  const justDraggedRef = useRef(false);
+
+  const markDropTarget = (key: string) => setDropTarget((cur) => (cur === key ? cur : key));
+  const clearDropTarget = () => setDropTarget(null);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -656,13 +663,16 @@ function DashboardMeetingsCalendar() {
   const handleDropMeeting = async (e: React.DragEvent, targetDateKey: string) => {
     e.preventDefault();
     e.currentTarget.classList.remove("bg-[color:var(--gold-accent)]/15", "border-[color:var(--gold-accent)]");
+    clearDropTarget();
 
     try {
       const dataStr = e.dataTransfer.getData("application/json");
       if (!dataStr) return;
 
       const payload: { clientId: string; clientName: string; field: "reuniao1Date" | "reuniao2Date"; typeLabel: string; timeStr: string; rawDate: string } = JSON.parse(dataStr);
-      const timePart = payload.timeStr || "10:00";
+      // Normaliza hora para "HH:mm:ss" — o <input type="time"> pode enviar apenas "HH:mm",
+      // e o formato "YYYY-MM-DDTHH:mm" não é parseável por new Date() em alguns navegadores.
+      const timePart = (payload.timeStr || "10:00").length === 5 ? `${payload.timeStr}:00` : payload.timeStr || "10:00:00";
       const newDateValue = `${targetDateKey}T${timePart}`;
 
       await updateClientMut.mutateAsync({
@@ -680,9 +690,10 @@ function DashboardMeetingsCalendar() {
       });
 
       const formattedDay = targetDateKey.split("-").reverse().join("/");
+      const displayTime = timePart.slice(0, 5);
       notify({
         title: "Reunião Remarcada!",
-        description: `${payload.typeLabel} de ${payload.clientName} movida para ${formattedDay} às ${timePart}.`,
+        description: `${payload.typeLabel} de ${payload.clientName} movida para ${formattedDay} às ${displayTime}.`,
         tone: "success",
       });
     } catch (err: any) {
@@ -762,13 +773,18 @@ function DashboardMeetingsCalendar() {
               key={col.id}
               onDragOver={(e) => {
                 e.preventDefault();
-                e.currentTarget.classList.add("border-[color:var(--gold-accent)]", "bg-[color:var(--gold-accent)]/5");
+                if (col.dateKey) markDropTarget(col.dateKey);
               }}
               onDragLeave={(e) => {
-                e.currentTarget.classList.remove("border-[color:var(--gold-accent)]", "bg-[color:var(--gold-accent)]/5");
+                clearDropTarget();
               }}
-              onDrop={(e) => col.dateKey && handleDropMeeting(e, col.dateKey)}
-              className="flex flex-col justify-between rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/40 p-3 min-h-[160px] max-h-[340px] transition-all"
+              onDrop={(e) => {
+                clearDropTarget();
+                if (col.dateKey) handleDropMeeting(e, col.dateKey);
+              }}
+              className={`flex flex-col justify-between rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/40 p-3 min-h-[160px] max-h-[340px] transition-all ${
+                col.dateKey && dropTarget === col.dateKey ? "ring-2 ring-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/5" : ""
+              }`}
             >
               {/* TÍTULO DA COLUNA */}
               <div className="mb-2 flex items-center justify-between border-b border-[color:var(--border-card)] pb-2 shrink-0">
@@ -792,6 +808,10 @@ function DashboardMeetingsCalendar() {
                       key={`${m.clientId}-${m.field}`}
                       draggable
                       onDragStart={(e) => {
+                        justDraggedRef.current = true;
+                        window.setTimeout(() => {
+                          justDraggedRef.current = false;
+                        }, 0);
                         e.dataTransfer.setData(
                           "application/json",
                           JSON.stringify({
@@ -804,7 +824,10 @@ function DashboardMeetingsCalendar() {
                           })
                         );
                       }}
-                      onClick={() => setSelectedMeeting(m)}
+                      onClick={() => {
+                        if (justDraggedRef.current) return;
+                        setSelectedMeeting(m);
+                      }}
                       className={`cursor-grab active:cursor-grabbing group relative rounded-lg border p-2.5 transition-all hover:scale-[1.01] hover:shadow-md ${
                         m.field === "reuniao1Date"
                           ? "bg-amber-500/10 border-amber-500/30 text-amber-200 hover:border-amber-400"
@@ -854,19 +877,22 @@ function DashboardMeetingsCalendar() {
                   key={dayItem.dateKey}
                   onDragOver={(e) => {
                     e.preventDefault();
-                    e.currentTarget.classList.add("bg-[color:var(--gold-accent)]/15", "border-[color:var(--gold-accent)]");
+                    markDropTarget(dayItem.dateKey);
                   }}
                   onDragLeave={(e) => {
-                    e.currentTarget.classList.remove("bg-[color:var(--gold-accent)]/15", "border-[color:var(--gold-accent)]");
+                    clearDropTarget();
                   }}
-                  onDrop={(e) => handleDropMeeting(e, dayItem.dateKey)}
+                  onDrop={(e) => {
+                    clearDropTarget();
+                    handleDropMeeting(e, dayItem.dateKey);
+                  }}
                   className={`h-16 rounded-lg border p-1 transition-all flex flex-col justify-between ${
                     dayItem.isToday
                       ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/10"
                       : dayItem.isCurrentMonth
                       ? "border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/40 hover:border-[color:var(--border-glass)]"
                       : "border-transparent bg-black/20 opacity-30"
-                  }`}
+                  } ${dropTarget === dayItem.dateKey ? "ring-2 ring-[color:var(--gold-accent)]" : ""}`}
                 >
                   <div className="flex items-center justify-between text-[10px] font-bold">
                     <span className={dayItem.isToday ? "text-[color:var(--gold-accent)]" : "text-[color:var(--slate-light)]"}>
@@ -885,6 +911,10 @@ function DashboardMeetingsCalendar() {
                         key={`${m.clientId}-${m.field}`}
                         draggable
                         onDragStart={(e) => {
+                          justDraggedRef.current = true;
+                          window.setTimeout(() => {
+                            justDraggedRef.current = false;
+                          }, 0);
                           e.dataTransfer.setData(
                             "application/json",
                             JSON.stringify({
@@ -897,7 +927,10 @@ function DashboardMeetingsCalendar() {
                             })
                           );
                         }}
-                        onClick={() => setSelectedMeeting(m)}
+                        onClick={() => {
+                          if (justDraggedRef.current) return;
+                          setSelectedMeeting(m);
+                        }}
                         className={`truncate rounded px-1 py-0.5 text-[9px] font-semibold cursor-pointer ${
                           m.field === "reuniao1Date" ? "bg-amber-500/20 text-amber-300" : "bg-sky-500/20 text-sky-300"
                         }`}
@@ -943,12 +976,19 @@ function RescheduleMeetingModal({
   const [timeVal, setTimeVal] = useState(meeting.timeStr || "10:00");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Sincroniza o formulário quando a reunião muda (evita fechar com data antiga).
+  useEffect(() => {
+    setDateVal(meeting.dateKey);
+    setTimeVal(meeting.timeStr || "10:00");
+  }, [meeting.dateKey, meeting.timeStr]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!dateVal || !timeVal) return;
 
     setIsSubmitting(true);
-    const newDateTimeStr = `${dateVal}T${timeVal}`;
+    const timeSec = timeVal.length === 5 ? `${timeVal}:00` : timeVal;
+    const newDateTimeStr = `${dateVal}T${timeSec}`;
 
     try {
       await updateClientMut.mutateAsync({
