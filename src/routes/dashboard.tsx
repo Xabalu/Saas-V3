@@ -539,7 +539,8 @@ function parseMeetingItem(
   const min = String(d.getMinutes()).padStart(2, "0");
   const timeStr = `${hh}:${min}`;
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const isToday = dateKey === todayStr;
   const isPast = d.getTime() < Date.now() && !isToday;
 
@@ -599,7 +600,10 @@ function DashboardMeetingsCalendar() {
     return list.sort((a, b) => a.dateObj.getTime() - b.dateObj.getTime());
   }, [clients]);
 
-  const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
+  const todayStr = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  }, []);
   const todayMeetingsCount = useMemo(() => meetings.filter((m) => m.dateKey === todayStr).length, [meetings, todayStr]);
   const upcomingMeetingsCount = useMemo(() => meetings.filter((m) => !m.isPast).length, [meetings]);
 
@@ -809,9 +813,6 @@ function DashboardMeetingsCalendar() {
                       draggable
                       onDragStart={(e) => {
                         justDraggedRef.current = true;
-                        window.setTimeout(() => {
-                          justDraggedRef.current = false;
-                        }, 0);
                         e.dataTransfer.setData(
                           "application/json",
                           JSON.stringify({
@@ -824,8 +825,14 @@ function DashboardMeetingsCalendar() {
                           })
                         );
                       }}
+                      onDragEnd={() => {
+                        window.setTimeout(() => { justDraggedRef.current = false; }, 60);
+                      }}
                       onClick={() => {
-                        if (justDraggedRef.current) return;
+                        if (justDraggedRef.current) {
+                          justDraggedRef.current = false;
+                          return;
+                        }
                         setSelectedMeeting(m);
                       }}
                       className={`cursor-grab active:cursor-grabbing group relative rounded-lg border p-2.5 transition-all hover:scale-[1.01] hover:shadow-md ${
@@ -912,9 +919,6 @@ function DashboardMeetingsCalendar() {
                         draggable
                         onDragStart={(e) => {
                           justDraggedRef.current = true;
-                          window.setTimeout(() => {
-                            justDraggedRef.current = false;
-                          }, 0);
                           e.dataTransfer.setData(
                             "application/json",
                             JSON.stringify({
@@ -927,8 +931,14 @@ function DashboardMeetingsCalendar() {
                             })
                           );
                         }}
+                        onDragEnd={() => {
+                          window.setTimeout(() => { justDraggedRef.current = false; }, 60);
+                        }}
                         onClick={() => {
-                          if (justDraggedRef.current) return;
+                          if (justDraggedRef.current) {
+                            justDraggedRef.current = false;
+                            return;
+                          }
                           setSelectedMeeting(m);
                         }}
                         className={`truncate rounded px-1 py-0.5 text-[9px] font-semibold cursor-pointer ${
@@ -976,6 +986,24 @@ function RescheduleMeetingModal({
   const [timeVal, setTimeVal] = useState(meeting.timeStr || "10:00");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Fecha com ESC e trava o scroll do fundo enquanto o modal está aberto
+  // (mesmo padrão dos demais modais funcionais do projeto).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+
   // Sincroniza o formulário quando a reunião muda (evita fechar com data antiga).
   useEffect(() => {
     setDateVal(meeting.dateKey);
@@ -1020,19 +1048,25 @@ function RescheduleMeetingModal({
   };
 
   return createPortal(
-    <div className="dialog-overlay animate-fade-in flex items-center justify-center p-4">
-      <div className="dialog-content glass-card animate-pop max-w-md w-full p-6 border border-[color:var(--border-card)]">
-        <div className="flex items-center justify-between border-b border-[color:var(--border-card)] pb-3">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Remarcar ${meeting.typeLabel}`}
+      className="fixed inset-0 z-[120] grid min-h-dvh place-items-center overflow-y-auto bg-[color:var(--modal-backdrop)] p-3 backdrop-blur-sm sm:p-4 animate-tab-in"
+      onClick={onClose}
+    >
+      <div className="glass-card animate-scale-in max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-[color:var(--border-card)] px-5 py-4">
           <div className="flex items-center gap-2">
             <CalendarIcon className="size-4 text-[color:var(--gold-accent)]" />
             <h3 className="font-display text-base font-bold uppercase">Remarcar {meeting.typeLabel}</h3>
           </div>
-          <button onClick={onClose} className="p-1 text-[color:var(--slate-light)] hover:text-[color:var(--text-main)]">
+          <button onClick={onClose} className="p-1 text-[color:var(--slate-light)] hover:text-[color:var(--text-main)]" aria-label="Fechar">
             <X className="size-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 px-5 pb-5 pt-4">
           <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/80 p-3 text-xs">
             <div className="font-bold text-[color:var(--text-main)]">{meeting.clientName}</div>
             <div className="text-[11px] text-[color:var(--slate-light)]">{meeting.company || "Pessoa Física / Empresa"}</div>

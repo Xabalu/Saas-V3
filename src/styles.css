@@ -563,6 +563,18 @@ body {
   color: var(--slate-light);
 }
 
+/* Rótulo de campo de formulário (usado nos modais de cliente e no modal de
+   remarcação do dashboard). Foi usado em 32 lugares sem nunca ter uma regra —
+   a definição abaixo dá a tipografia micro-label que os autores presumiram. */
+@utility input-label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--slate-light);
+}
+
 @utility num-tabular {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;

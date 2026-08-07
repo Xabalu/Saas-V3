@@ -253,28 +253,35 @@ function TemplateEditorModal({ template, niches: _n, autoImport, onClose }: { te
       // 2. Se os slides foram modificados, faz a compressão e envio fracionado em chunks de 3 slides
       if (slidesDirty) {
         setBusy({ done: 0, total: t.slides.length });
-        const compressedSlides = await Promise.all(
-          t.slides.map(async (s, idx) => {
-            if (!s.imageDataUrl) return s;
-            const compressed = await compressImageDataUrl(s.imageDataUrl, 1024, 0.65);
-            setBusy({ done: idx + 1, total: t.slides.length });
-            return { ...s, imageDataUrl: compressed };
-          })
-        );
 
-        const CHUNK_SIZE = 1;
-        const total = compressedSlides.length;
-        let chunkIndex = 0;
+        // Sem slides restantes: envia um chunk vazio com isFirstChunk para limpar a
+        // tabela (o for abaixo não executa com total === 0, então o DELETE nunca rodaria).
+        if (t.slides.length === 0) {
+          await saveSlidesChunkMut.mutateAsync({ templateId: String(template.id!), slides: [], isFirstChunk: true });
+        } else {
+          const compressedSlides = await Promise.all(
+            t.slides.map(async (s, idx) => {
+              if (!s.imageDataUrl) return s;
+              const compressed = await compressImageDataUrl(s.imageDataUrl, 1024, 0.65);
+              setBusy({ done: idx + 1, total: t.slides.length });
+              return { ...s, imageDataUrl: compressed };
+            })
+          );
 
-        for (let i = 0; i < total; i += CHUNK_SIZE) {
-          const chunk = compressedSlides.slice(i, i + CHUNK_SIZE);
-          setBusy({ done: Math.min(i + CHUNK_SIZE, total), total });
-          await saveSlidesChunkMut.mutateAsync({
-            templateId: String(template.id!),
-            slides: chunk,
-            isFirstChunk: chunkIndex === 0,
-          });
-          chunkIndex++;
+          const CHUNK_SIZE = 1;
+          const total = compressedSlides.length;
+          let chunkIndex = 0;
+
+          for (let i = 0; i < total; i += CHUNK_SIZE) {
+            const chunk = compressedSlides.slice(i, i + CHUNK_SIZE);
+            setBusy({ done: Math.min(i + CHUNK_SIZE, total), total });
+            await saveSlidesChunkMut.mutateAsync({
+              templateId: String(template.id!),
+              slides: chunk,
+              isFirstChunk: chunkIndex === 0,
+            });
+            chunkIndex++;
+          }
         }
       }
 

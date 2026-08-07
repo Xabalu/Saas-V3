@@ -30,7 +30,7 @@ import {
 } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
 import { useOperatorStore } from "@/lib/stores/operator-store";
-import { brl, parseBRLInput } from "@/lib/utils/currency";
+import { brl } from "@/lib/utils/currency";
 import { maskCpfCnpj, maskWhatsapp } from "@/lib/utils/mask";
 
 export const Route = createFileRoute("/progresso")({
@@ -550,7 +550,9 @@ function SortableCard(props: CardActions & { client: Client; landed?: boolean })
 
 function daysLeft(due?: number) {
   if (!due) return null;
-  return Math.ceil((due - Date.now()) / 86400000);
+  // Math.floor: SLA vencido há <24h deve mostrar "vencida" (negativo),
+  // não "vence hoje" (que era o resultado de Math.ceil(-0.5) = 0).
+  return Math.floor((due - Date.now()) / 86400000);
 }
 
 function formatMeetingDate(dtStr?: string) {
@@ -1019,7 +1021,19 @@ function StageDeltaModal({ client, toStage, niches, onCancel, onSubmit }: { clie
               ) : r.type === "textarea" ? (
                 <textarea rows={3} className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: e.target.value })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
               ) : r.type === "number" ? (
-                <input className="input-field" inputMode="numeric" value={(values[r.field as string] ?? client[r.field]) !== undefined ? brl(values[r.field as string] ?? client[r.field]) : ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: parseBRLInput(e.target.value) })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
+                <input
+                  className="input-field text-right tabular-nums"
+                  inputMode="numeric"
+                  placeholder="0,00"
+                  value={(values[r.field as string] ?? client[r.field]) !== undefined && (values[r.field as string] ?? client[r.field]) !== null
+                    ? new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(values[r.field as string] ?? client[r.field])
+                    : ""}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, "");
+                    setValues((v) => ({ ...v, [r.field]: digits ? Number(digits) / 100 : undefined }));
+                    setErrors((err) => ({ ...err, [r.field]: "" }));
+                  }}
+                />
               ) : r.type === "cpf-cnpj" ? (
                 <input className="input-field" value={values[r.field as string] ?? client[r.field] ?? ""} onChange={(e) => { setValues((v) => ({ ...v, [r.field]: maskCpfCnpj(e.target.value) })); setErrors((err) => ({ ...err, [r.field]: "" })); }} />
               ) : (
@@ -1296,6 +1310,10 @@ function SelectField({ value, onChange, options }: { value: string | number; onC
 }
 
 function CurrencyInput({ value, onChange }: { value: number | undefined; onChange: (v: number | undefined) => void }) {
+  // Estado de texto próprio: evita corromper o montante ao editar um valor
+  // pré-preenchido (o display formatado "1.500,00" era re-parseado a cada tecla).
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState("");
   return (
     <div className="relative">
       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[color:var(--slate-light)]">R$</span>
@@ -1303,9 +1321,16 @@ function CurrencyInput({ value, onChange }: { value: number | undefined; onChang
         className="input-field pl-9 text-right tabular-nums"
         inputMode="numeric"
         placeholder="0,00"
-        value={value !== undefined && value !== null ? new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) : ""}
+        value={focused ? draft : value !== undefined && value !== null ? new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) : ""}
+        onFocus={() => {
+          setFocused(true);
+          setDraft(value !== undefined && value !== null ? String(value).replace(".", ",") : "");
+        }}
+        onBlur={() => setFocused(false)}
         onChange={(e) => {
-          const digits = e.target.value.replace(/\D/g, "");
+          const raw = e.target.value;
+          setDraft(raw);
+          const digits = raw.replace(/\D/g, "");
           if (!digits) return onChange(undefined);
           onChange(Number(digits) / 100);
         }}

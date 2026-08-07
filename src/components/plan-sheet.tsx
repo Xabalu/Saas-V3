@@ -71,12 +71,17 @@ function EditableMoney({
           return;
         }
         let cleaned = txt.replace(/[^\d.,-]/g, "").trim();
-        if (cleaned.includes(",") && cleaned.includes(".")) {
-          cleaned = cleaned.replace(/\./g, "").replace(",", ".");
-        } else if (cleaned.includes(",")) {
-          cleaned = cleaned.replace(",", ".");
+        let normalized: string;
+        if (cleaned.includes(",")) {
+          // Vírgula é o separador decimal; pontos são apenas milhar (pt-BR).
+          // "1.234,56" → 1234.56 · "1234,56" → 1234.56
+          normalized = cleaned.replace(/\./g, "").replace(",", ".");
+        } else {
+          // Sem vírgula, o ponto é milhar (pt-BR): "1.500" → 1500,
+          // nunca decimal (era o bug: "1.234" virava 1,234).
+          normalized = cleaned.replace(/\./g, "");
         }
-        const n = parseFloat(cleaned);
+        const n = parseFloat(normalized);
         onChange?.(Number.isFinite(n) ? Math.max(0, n) : 0);
       }}
     />

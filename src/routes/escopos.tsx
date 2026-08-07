@@ -926,9 +926,19 @@ function PlanSheetEditor({
   const [showPanel, setShowPanel] = useState(true);
   const doc: PlanDoc = useMemo(() => resolveDoc(draft), [draft]);
 
+  const handleCancelWithConfirm = async () => {
+    const ok = await confirm({
+      title: "Descartar edições do plano?",
+      description: "As alterações na folha A4 e no HTML personalizado serão perdidas.",
+      confirmLabel: "Descartar",
+      tone: "danger",
+    });
+    if (ok) onCancel();
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); onCancel(); }
+      if (e.key === "Escape") { e.stopPropagation(); void handleCancelWithConfirm(); }
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") onSave();
     };
     document.addEventListener("keydown", onKey, true);

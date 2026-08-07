@@ -394,15 +394,15 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
               <div>
                 <label className="input-label">Nome do Cliente</label>
-                <input className="input-field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+                <input className="input-field" value={form.name} onChange={(e) => updateFormState({ name: e.target.value })} required />
               </div>
               <div>
                 <label className="input-label">Empresa</label>
-                <input className="input-field" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
+                <input className="input-field" value={form.company} onChange={(e) => updateFormState({ company: e.target.value })} />
               </div>
               <div>
                 <label className="input-label">E-mail</label>
-                <input className="input-field" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                <input className="input-field" value={form.email} onChange={(e) => updateFormState({ email: e.target.value })} />
               </div>
             </div>
           </section>
@@ -413,7 +413,7 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <div>
                 <label className="input-label">Serviço Ativo</label>
-                <select className="input-field" value={form.activeService} onChange={(e) => setForm({ ...form, activeService: e.target.value })}>
+                <select className="input-field" value={form.activeService} onChange={(e) => updateFormState({ activeService: e.target.value })}>
                   <option value="Google">Google Ads</option>
                   <option value="Meta">Meta Ads</option>
                   <option value="Integrado">Google + Meta (Integrado)</option>
@@ -421,15 +421,15 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
               </div>
               <div>
                 <label className="input-label">Data de Renovação</label>
-                <input type="text" placeholder="DD/MM/AAAA" className="input-field" value={form.renewalDate} onChange={(e) => setForm({ ...form, renewalDate: e.target.value })} />
+                <input type="text" placeholder="DD/MM/AAAA" className="input-field" value={form.renewalDate} onChange={(e) => updateFormState({ renewalDate: e.target.value })} />
               </div>
               <div>
                 <label className="input-label">Objetivo Principal</label>
-                <input placeholder="Ex: Leads WhatsApp / Vendas LP" className="input-field" value={form.mainGoal} onChange={(e) => setForm({ ...form, mainGoal: e.target.value })} />
+                <input placeholder="Ex: Leads WhatsApp / Vendas LP" className="input-field" value={form.mainGoal} onChange={(e) => updateFormState({ mainGoal: e.target.value })} />
               </div>
               <div>
                 <label className="input-label">Região de Atuação</label>
-                <input placeholder="Cidade / Raio em km" className="input-field" value={form.targetRegion} onChange={(e) => setForm({ ...form, targetRegion: e.target.value })} />
+                <input placeholder="Cidade / Raio em km" className="input-field" value={form.targetRegion} onChange={(e) => updateFormState({ targetRegion: e.target.value })} />
               </div>
             </div>
           </section>
@@ -440,11 +440,11 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="input-label">Aporte Mensal (R$)</label>
-                <input type="number" min={0} className="input-field" value={form.monthlyInvestment} onChange={(e) => setForm({ ...form, monthlyInvestment: Number(e.target.value) || 0 })} />
+                <input type="number" min={0} className="input-field" value={form.monthlyInvestment} onChange={(e) => updateFormState({ monthlyInvestment: Number(e.target.value) || 0 })} />
               </div>
               <div>
                 <label className="input-label">Forma de Pagamento</label>
-                <select className="input-field" value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}>
+                <select className="input-field" value={form.paymentMethod} onChange={(e) => updateFormState({ paymentMethod: e.target.value })}>
                   <option value="PIX">PIX</option>
                   <option value="Boleto">Boleto</option>
                   <option value="Cartão">Cartão de Crédito</option>
@@ -459,15 +459,15 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div>
                 <label className="input-label">Pasta Raiz no Drive</label>
-                <input type="url" placeholder="https://drive.google.com/..." className="input-field font-mono text-xs" value={form.driveFolderUrl} onChange={(e) => setForm({ ...form, driveFolderUrl: e.target.value })} />
+                <input type="url" placeholder="https://drive.google.com/..." className="input-field font-mono text-xs" value={form.driveFolderUrl} onChange={(e) => updateFormState({ driveFolderUrl: e.target.value })} />
               </div>
               <div>
                 <label className="input-label">Looker Studio</label>
-                <input type="url" placeholder="https://lookerstudio.google.com/..." className="input-field font-mono text-xs" value={form.lookerStudioUrl} onChange={(e) => setForm({ ...form, lookerStudioUrl: e.target.value })} />
+                <input type="url" placeholder="https://lookerstudio.google.com/..." className="input-field font-mono text-xs" value={form.lookerStudioUrl} onChange={(e) => updateFormState({ lookerStudioUrl: e.target.value })} />
               </div>
               <div>
                 <label className="input-label">Site / Landing Page</label>
-                <input type="url" placeholder="https://..." className="input-field font-mono text-xs" value={form.websiteUrl} onChange={(e) => setForm({ ...form, websiteUrl: e.target.value })} />
+                <input type="url" placeholder="https://..." className="input-field font-mono text-xs" value={form.websiteUrl} onChange={(e) => updateFormState({ websiteUrl: e.target.value })} />
               </div>
             </div>
           </section>
@@ -478,19 +478,19 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <div>
                 <label className="input-label">ID Google Ads</label>
-                <input placeholder="000-000-0000" className="input-field font-mono text-xs" value={form.googleAdsId} onChange={(e) => setForm({ ...form, googleAdsId: e.target.value })} />
+                <input placeholder="000-000-0000" className="input-field font-mono text-xs" value={form.googleAdsId} onChange={(e) => updateFormState({ googleAdsId: e.target.value })} />
               </div>
               <div>
                 <label className="input-label">ID Gerenciador Meta (BM)</label>
-                <input placeholder="00000000000000" className="input-field font-mono text-xs" value={form.metaBmId} onChange={(e) => setForm({ ...form, metaBmId: e.target.value })} />
+                <input placeholder="00000000000000" className="input-field font-mono text-xs" value={form.metaBmId} onChange={(e) => updateFormState({ metaBmId: e.target.value })} />
               </div>
               <div>
                 <label className="input-label">ID Conta Anúncios Meta</label>
-                <input placeholder="00000000000000" className="input-field font-mono text-xs" value={form.metaAdAccountId} onChange={(e) => setForm({ ...form, metaAdAccountId: e.target.value })} />
+                <input placeholder="00000000000000" className="input-field font-mono text-xs" value={form.metaAdAccountId} onChange={(e) => updateFormState({ metaAdAccountId: e.target.value })} />
               </div>
               <div>
                 <label className="input-label">ID GTM / GA4</label>
-                <input placeholder="GTM-XXXXX / G-XXXXX" className="input-field font-mono text-xs" value={form.gtmGa4Id} onChange={(e) => setForm({ ...form, gtmGa4Id: e.target.value })} />
+                <input placeholder="GTM-XXXXX / G-XXXXX" className="input-field font-mono text-xs" value={form.gtmGa4Id} onChange={(e) => updateFormState({ gtmGa4Id: e.target.value })} />
               </div>
             </div>
           </section>
@@ -501,15 +501,15 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div>
                 <label className="input-label">Interlocutor do Cliente</label>
-                <input placeholder="Nome do contato principal" className="input-field" value={form.interlocutorName} onChange={(e) => setForm({ ...form, interlocutorName: e.target.value })} />
+                <input placeholder="Nome do contato principal" className="input-field" value={form.interlocutorName} onChange={(e) => updateFormState({ interlocutorName: e.target.value })} />
               </div>
               <div>
                 <label className="input-label">WhatsApp de Contato</label>
-                <input placeholder="(00) 00000-0000" className="input-field" value={form.interlocutorWhatsapp} onChange={(e) => setForm({ ...form, interlocutorWhatsapp: e.target.value })} />
+                <input placeholder="(00) 00000-0000" className="input-field" value={form.interlocutorWhatsapp} onChange={(e) => updateFormState({ interlocutorWhatsapp: e.target.value })} />
               </div>
               <div>
                 <label className="input-label">Responsável Mídia / Atendimento</label>
-                <input placeholder="Nome do gestor da conta" className="input-field" value={form.mediaResponsible} onChange={(e) => setForm({ ...form, mediaResponsible: e.target.value })} />
+                <input placeholder="Nome do gestor da conta" className="input-field" value={form.mediaResponsible} onChange={(e) => updateFormState({ mediaResponsible: e.target.value })} />
               </div>
             </div>
           </section>
@@ -521,7 +521,7 @@ function EditClientAccountModal({ client, onClose }: { client: Client; onClose: 
               className="input-field h-24 resize-y"
               placeholder="Anotações pontuais ou estratégicas sobre a conta..."
               value={form.accountNotes}
-              onChange={(e) => setForm({ ...form, accountNotes: e.target.value })}
+              onChange={(e) => updateFormState({ accountNotes: e.target.value })}
             />
           </section>
 
