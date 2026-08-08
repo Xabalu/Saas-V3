@@ -8,7 +8,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Home,
   KanbanSquare,
@@ -26,6 +26,7 @@ import {
   Eye,
   EyeOff,
   Settings,
+  BarChart3,
 } from "lucide-react";
 
 import "../styles.css";
@@ -35,6 +36,8 @@ import { useOperatorStore } from "../lib/stores/operator-store";
 import { usePrivacyStore, configureAutoReenable } from "../lib/stores/privacy-store";
 import { useSettingsStore } from "../lib/stores/settings-store";
 import { AppDialogsProvider } from "../components/app-dialogs";
+import { useClients } from "../hooks/use-turso";
+import { computeChurnAlerts, countCritical } from "../lib/churn";
 
 const ASSET_VERSION = "1";
 
@@ -121,10 +124,18 @@ const NAV_EXTERNO = [
   { to: "/clientes", label: "Clientes V3", icon: Users, badge: "Ativos" },
   { to: "/apresentar", label: "Modo Palco", icon: Presentation, badge: "Ao vivo" },
 ] as const;
+
+/** Badge dinâmico para o item "Clientes V3": alertas críticos/altos de churn. */
+function useChurnBadge() {
+  const { data: clients = [] } = useClients();
+  const count = useMemo(() => countCritical(computeChurnAlerts(clients)), [clients]);
+  return count > 0 ? String(count) : null;
+}
 const NAV_INTERNO = [
   { to: "/escopos", label: "Propostas V3", icon: FileText },
   { to: "/nichos", label: "Nichos V3", icon: BookOpen },
   { to: "/templates", label: "Templates V3", icon: MonitorPlay },
+  { to: "/relatorios", label: "Relatórios V3", icon: BarChart3 },
 ] as const;
 const NAV_SISTEMA = [{ to: "/configuracoes", label: "Configurações", icon: Settings }] as const;
 
@@ -136,6 +147,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/templates": "Biblioteca de Templates",
   "/clientes": "Clientes V3 — Gestão de Contas",
   "/configuracoes": "Configurações",
+  "/relatorios": "Relatórios V3",
 };
 
 function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
@@ -163,7 +175,7 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
       <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-4 scrollbar-hidden">
         <SidebarGroup items={NAV_TOP} collapsed={collapsed} />
         <SidebarSection label="Fluxo Externo" collapsed={collapsed} />
-        <SidebarGroup items={NAV_EXTERNO} collapsed={collapsed} />
+        <SidebarGroup items={NAV_EXTERNO} collapsed={collapsed} dynamicBadges={{ "/clientes": useChurnBadge() }} />
         <SidebarSection label="Fluxo Interno" collapsed={collapsed} />
         <SidebarGroup items={NAV_INTERNO} collapsed={collapsed} />
         <SidebarSection label="Sistema" collapsed={collapsed} />
@@ -203,35 +215,53 @@ function SidebarSection({ label, collapsed }: { label: string; collapsed: boolea
   return <div className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.24em] text-[color:var(--slate-light)]/70">{label}</div>;
 }
 
-function SidebarGroup({ items, collapsed }: { items: readonly { to: string; label: string; icon: any; badge?: string }[]; collapsed: boolean }) {
+function SidebarGroup({
+  items,
+  collapsed,
+  dynamicBadges,
+}: {
+  items: readonly { to: string; label: string; icon: any; badge?: string }[];
+  collapsed: boolean;
+  /** Badges dinâmicos por rota — sobrescreve o badge estático quando presente. */
+  dynamicBadges?: Record<string, string | null>;
+}) {
   return (
     <ul className="space-y-1" role="list">
-      {items.map(({ to, label, icon: Icon, badge }) => (
-        <li key={to}>
-        <Link
-          to={to}
-          aria-label={collapsed ? label : undefined}
-          data-tip={collapsed ? label : undefined}
-          className={`mv3-nav-item group flex items-center gap-3 rounded-xl text-sm font-medium text-[color:var(--slate-light)] ${collapsed ? "justify-center px-2 py-3 tip" : "px-3 py-2.5"}`}
-          activeProps={{ className: "active", "aria-current": "page" }}
-        >
-
-          <Icon className="mv3-nav-icon size-[18px] shrink-0" />
-          {!collapsed && (
-            <>
-              <span className="flex-1 truncate">{label}</span>
-              {badge ? (
-                <span className="rounded-md border border-[color:var(--border-glass)] bg-[color:var(--gold-accent)]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[color:var(--gold-accent)]">{badge}</span>
-              ) : (
-                <span className="mv3-nav-dot" />
+      {items.map(({ to, label, icon: Icon, badge }) => {
+        const effectiveBadge = to in (dynamicBadges ?? {}) ? dynamicBadges![to] : badge;
+        return (
+          <li key={to}>
+            <Link
+              to={to}
+              aria-label={collapsed ? label : undefined}
+              data-tip={collapsed ? label : undefined}
+              className={`mv3-nav-item group flex items-center gap-3 rounded-xl text-sm font-medium text-[color:var(--slate-light)] ${collapsed ? "justify-center px-2 py-3 tip" : "px-3 py-2.5"}`}
+              activeProps={{ className: "active", "aria-current": "page" }}
+            >
+              <Icon className="mv3-nav-icon size-[18px] shrink-0" />
+              {!collapsed && (
+                <>
+                  <span className="flex-1 truncate">{label}</span>
+                  {effectiveBadge ? (
+                    <span
+                      className={
+                        to === "/clientes"
+                          ? "rounded-md border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-rose-400"
+                          : "rounded-md border border-[color:var(--border-glass)] bg-[color:var(--gold-accent)]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[color:var(--gold-accent)]"
+                      }
+                    >
+                      {effectiveBadge}
+                    </span>
+                  ) : (
+                    <span className="mv3-nav-dot" />
+                  )}
+                </>
               )}
-            </>
-          )}
-        </Link>
-        </li>
-      ))}
+            </Link>
+          </li>
+        );
+      })}
     </ul>
-
   );
 }
 

@@ -29,6 +29,8 @@ import {
   useUpsertPipelineColumns,
 } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
+import { ClientTimeline } from "@/components/client-timeline";
+import { buildCalendarLink } from "@/lib/meeting-utils";
 import { useOperatorStore } from "@/lib/stores/operator-store";
 import { brl } from "@/lib/utils/currency";
 import { maskCpfCnpj, maskWhatsapp } from "@/lib/utils/mask";
@@ -729,7 +731,7 @@ function LeadDetailsModal({ client, niches, onClose, onPresent, onScope, onDelet
               </button>
             )}
             {client.stage === "cliente" && (
-              <button className="btn-ghost text-xs text-emerald-400" onClick={() => { onClose(); navigate({ to: "/clientes" }); }}>
+              <button className="btn-ghost text-xs text-emerald-400" onClick={() => { onClose(); navigate({ to: "/clientes", search: { q: "" } }); }}>
                 <Users className="size-3.5 mr-1" /> Ver em Clientes V3
               </button>
             )}
@@ -820,31 +822,52 @@ function LeadDetailsModal({ client, niches, onClose, onPresent, onScope, onDelet
             <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
               <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Estimado</span><strong className="text-[color:var(--gold-accent)]">{brl(client.estimatedValue ?? 0)}</strong></div>
               <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Proposta</span><strong className="text-[color:var(--gold-accent)]">{brl(client.proposalValue ?? 0)}</strong></div>
-              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Reunião Diagnóstico</span><span>{formatMeetingDate(client.reuniao1Date) || "—"}</span></div>
-              <div><span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Reunião Proposta</span><span>{formatMeetingDate(client.reuniao2Date || client.accountData?.reuniao2Date) || "—"}</span></div>
+              <div>
+                <span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Reunião Diagnóstico</span>
+                <span>{formatMeetingDate(client.reuniao1Date) || "—"}</span>
+                {client.reuniao1Date && (
+                  <a
+                    href={buildCalendarLink({
+                      title: `Diagnóstico (R1) — ${client.name}`,
+                      start: new Date(client.reuniao1Date),
+                      durationMin: 60,
+                      details: `Reunião de Diagnóstico com ${client.company ?? client.name}.`,
+                    })}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-[color:var(--gold-accent)] hover:underline"
+                  >
+                    <Calendar className="size-3" /> Adicionar ao calendário
+                  </a>
+                )}
+              </div>
+              <div>
+                <span className="block text-[10px] text-[color:var(--slate-light)] uppercase">Reunião Proposta</span>
+                <span>{formatMeetingDate(client.reuniao2Date || client.accountData?.reuniao2Date) || "—"}</span>
+                {(client.reuniao2Date || client.accountData?.reuniao2Date) && (
+                  <a
+                    href={buildCalendarLink({
+                      title: `Proposta (R2) — ${client.name}`,
+                      start: new Date(client.reuniao2Date || client.accountData!.reuniao2Date!),
+                      durationMin: 60,
+                      details: `Reunião de Proposta com ${client.company ?? client.name}.`,
+                    })}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-[color:var(--gold-accent)] hover:underline"
+                  >
+                    <Calendar className="size-3" /> Adicionar ao calendário
+                  </a>
+                )}
+              </div>
             </div>
           )}
         </section>
 
         <section className="rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-4">
           <h4 className="mb-3 font-display text-xs font-bold uppercase tracking-widest text-[color:var(--gold-accent)]">Histórico de Movimentações</h4>
-          <div className="max-h-44 space-y-2 overflow-y-auto pr-1 text-xs">
-            {client.history && client.history.length > 0 ? (
-              client.history.map((h, i) => (
-                <div key={h.at ? `${h.at}-${i}` : i} className="flex items-start justify-between rounded border border-[color:var(--border-card)] bg-[#0d0d0f]/60 p-2 text-[11px]">
-                  <div>
-                    <span className="font-semibold text-[color:var(--text-main)]">{h.action}</span>
-                    {h.from && h.to && (
-                      <span className="ml-1 text-[color:var(--slate-light)]">({h.from} → {h.to})</span>
-                    )}
-                    <span className="block text-[10px] text-[color:var(--slate-light)]">Por: {h.operator || "Operador"}</span>
-                  </div>
-                  <span className="text-[10px] text-[color:var(--slate-light)]">{new Date(h.at).toLocaleDateString("pt-BR")} {new Date(h.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
-                </div>
-              ))
-            ) : (
-              <p className="text-xs text-[color:var(--slate-light)]">Nenhuma movimentação registrada.</p>
-            )}
+          <div className="max-h-52 overflow-y-auto pr-1">
+            <ClientTimeline history={client.history ?? []} />
           </div>
         </section>
       </div>

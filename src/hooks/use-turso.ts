@@ -22,6 +22,8 @@ import {
   updatePlanoComercial as updatePlanoComercialFn,
   deletePlanoComercial as deletePlanoComercialFn,
   clearAndSeedPlanosComerciais as clearAndSeedPlanosComercialsFn,
+  ensureMonthlySnapshot as ensureMonthlySnapshotFn,
+  getMonthlySnapshots as getMonthlySnapshotsFn,
 } from "@/lib/server-db";
 import type {
   Client,
@@ -38,6 +40,7 @@ import type {
 // ---------------------------------------------------------------------------
 export const queryKeys = {
   clients: ["clients"] as const,
+  monthlySnapshots: ["monthlySnapshots"] as const,
   client: (id: string) => ["clients", id] as const,
   niches: ["niches"] as const,
   pipelineColumns: ["pipelineColumns"] as const,
@@ -268,5 +271,28 @@ export function useClearAndSeedPlanosComerciais() {
   return useMutation({
     mutationFn: (planos: Omit<PlanoComercial, "id">[]) => clearAndSeedPlanosComercialsFn({ data: planos }),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.planosComerciais }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// SNAPSHOTS MENSAIS
+// ---------------------------------------------------------------------------
+export function useMonthlySnapshots() {
+  return useQuery({
+    queryKey: queryKeys.monthlySnapshots,
+    queryFn: () => getMonthlySnapshotsFn(),
+    initialData: [],
+    initialDataUpdatedAt: 0,
+    staleTime: 30_000,
+    gcTime: 300_000,
+  });
+}
+
+/** Garante (idempotente) o snapshot do mês e invalida a lista de snapshots. */
+export function useEnsureMonthlySnapshot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (monthKey: string) => ensureMonthlySnapshotFn({ data: monthKey }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.monthlySnapshots }),
   });
 }

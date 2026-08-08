@@ -49,6 +49,10 @@ export interface ClientAccountData {
   mediaResponsible?: string;
   accountNotes?: string;
   reuniao2Date?: string;
+  /** Confirmação manual de que a conta saiu do papel (checklist de ativação 8/8). */
+  activatedAt?: number;
+  /** Pesquisa de satisfação pós-primeiro mês. */
+  nps?: { score: number; comment?: string; at: number } | null;
 }
 
 export interface Client {

@@ -1,9 +1,14 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useClients, useNiches, useTemplates, useUpdateClient } from "@/hooks/use-turso";
+import type { Client } from "@/lib/db";
 import { useDialogs } from "@/components/app-dialogs";
 import { brl } from "@/lib/utils/currency";
+import { parseMeetingItem, buildCalendarLink, type NormalizedMeeting } from "@/lib/meeting-utils";
+import { computeChurnAlerts } from "@/lib/churn";
+import { WhatsAppModal } from "@/components/whatsapp-modal";
+import { NpsModal } from "@/components/nps-modal";
 import {
   Plus,
   ArrowRight,
@@ -21,6 +26,9 @@ import {
   X,
   Check,
   MessageSquare,
+  ShieldAlert,
+  CalendarPlus,
+  ExternalLink,
 } from "lucide-react";
 
 export const Route = createFileRoute("/dashboard")({
@@ -195,6 +203,9 @@ export function DashboardPage() {
       {/* ===== CALENDÁRIO KANBAN DE REUNIÕES ===== */}
       <DashboardMeetingsCalendar />
 
+      {/* ===== OPERAÇÃO EM RISCO (ALERTAS DE CHURN) ===== */}
+      <ChurnAlertsPanel clients={clients} />
+
       {/* ===== Grade principal ===== */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Atividades */}
@@ -266,6 +277,7 @@ export function DashboardPage() {
 
           <Link
             to="/clientes"
+            search={{ q: "" }}
             className="border-t border-[color:var(--border-card)] p-4 text-center text-[11px] font-bold uppercase tracking-[0.2em] text-[color:var(--slate-light)] transition-colors hover:text-[color:var(--gold-accent)]"
           >
             Ver todo histórico
@@ -488,79 +500,6 @@ function ModuleCard({
   );
 }
 
-interface NormalizedMeeting {
-  clientId: string;
-  clientName: string;
-  company?: string;
-  whatsapp?: string;
-  field: "reuniao1Date" | "reuniao2Date";
-  typeLabel: "Diagnóstico (R1)" | "Proposta (R2)";
-  rawDate: string;
-  dateObj: Date;
-  dateKey: string;
-  timeStr: string;
-  formattedDate: string;
-  isToday: boolean;
-  isPast: boolean;
-}
-
-function parseMeetingItem(
-  clientId: string,
-  clientName: string,
-  company: string | undefined,
-  whatsapp: string | undefined,
-  field: "reuniao1Date" | "reuniao2Date",
-  typeLabel: "Diagnóstico (R1)" | "Proposta (R2)",
-  rawDateStr?: string
-): NormalizedMeeting | null {
-  if (!rawDateStr || !rawDateStr.trim()) return null;
-  const raw = rawDateStr.trim();
-
-  let d = new Date(raw);
-  if (isNaN(d.getTime())) {
-    if (raw.includes("/")) {
-      const parts = raw.split(" ");
-      const dateParts = parts[0].split("/");
-      if (dateParts.length === 3) {
-        const timePart = parts[1] || "10:00";
-        d = new Date(`${dateParts[2]}-${dateParts[1].padStart(2, "0")}-${dateParts[0].padStart(2, "0")}T${timePart}`);
-      }
-    }
-  }
-
-  if (isNaN(d.getTime())) return null;
-
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  const dateKey = `${yyyy}-${mm}-${dd}`;
-
-  const hh = String(d.getHours()).padStart(2, "0");
-  const min = String(d.getMinutes()).padStart(2, "0");
-  const timeStr = `${hh}:${min}`;
-
-  const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const isToday = dateKey === todayStr;
-  const isPast = d.getTime() < Date.now() && !isToday;
-
-  return {
-    clientId,
-    clientName,
-    company,
-    whatsapp,
-    field,
-    typeLabel,
-    rawDate: raw,
-    dateObj: d,
-    dateKey,
-    timeStr,
-    formattedDate: `${dd}/${mm} às ${timeStr}`,
-    isToday,
-    isPast,
-  };
-}
-
 function DashboardMeetingsCalendar() {
   const { data: clients = [] } = useClients();
   const updateClientMut = useUpdateClient();
@@ -568,11 +507,24 @@ function DashboardMeetingsCalendar() {
 
   const [viewMode, setViewMode] = useState<"kanban" | "month">("kanban");
   const [selectedMeeting, setSelectedMeeting] = useState<NormalizedMeeting | null>(null);
+  const [whatsappClient, setWhatsappClient] = useState<Client | null>(null);
+  const [whatsappMeeting, setWhatsappMeeting] = useState<NormalizedMeeting | null>(null);
   const [currentDate, setCurrentDate] = useState(() => new Date());
   // Realce do destino durante o arrasto (estado, sem redesenho de tema).
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   // Evita que o "click" fantasma após soltar o card abra o modal por engano.
   const justDraggedRef = useRef(false);
+
+  /** Encontra o objeto Client completo a partir de um meeting (para o WhatsAppModal). */
+  const clientOf = useCallback(
+    (m: NormalizedMeeting) => clients.find((c) => String(c.id) === m.clientId) ?? null,
+    [clients]
+  );
+
+  const openWhatsApp = (m: NormalizedMeeting) => {
+    setWhatsappClient(clientOf(m));
+    setWhatsappMeeting(m);
+  };
 
   const markDropTarget = (key: string) => setDropTarget((cur) => (cur === key ? cur : key));
   const clearDropTarget = () => setDropTarget(null);
@@ -859,6 +811,32 @@ function DashboardMeetingsCalendar() {
                           <Clock className="size-3 text-[color:var(--gold-accent)]" /> {m.formattedDate}
                         </span>
                       </div>
+                      <div className="mt-1.5 flex items-center justify-between gap-1">
+                        <a
+                          href={buildCalendarLink({
+                            title: `${m.typeLabel} — ${m.clientName}`,
+                            start: m.dateObj,
+                            durationMin: 60,
+                            details: `Reunião de ${m.typeLabel} com ${m.company ?? m.clientName}.`,
+                          })}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 rounded border border-[color:var(--border-card)] bg-[#0d0d0f]/40 px-1.5 py-0.5 text-[9px] font-bold text-[color:var(--slate-light)] transition-colors hover:text-[color:var(--gold-accent)] hover:border-[color:var(--gold-accent)]/40"
+                        >
+                          <CalendarPlus className="size-3" /> Calendário
+                        </a>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openWhatsApp(m);
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-emerald-500/25 bg-emerald-500/5 px-1.5 py-0.5 text-[9px] font-bold text-emerald-400 transition-colors hover:bg-emerald-500/15"
+                        >
+                          <MessageSquare className="size-3" /> WhatsApp
+                        </button>
+                      </div>
                     </div>
                   ))
                 )}
@@ -966,6 +944,20 @@ function DashboardMeetingsCalendar() {
         <RescheduleMeetingModal
           meeting={selectedMeeting}
           onClose={() => setSelectedMeeting(null)}
+          onOpenWhatsApp={() => openWhatsApp(selectedMeeting)}
+        />
+      )}
+
+      {/* MODAL DE WHATSAPP (abre por cima da remarcação, retorna a ela ao fechar) */}
+      {(whatsappClient || whatsappMeeting) && (
+        <WhatsAppModal
+          client={whatsappClient}
+          meeting={whatsappMeeting ?? undefined}
+          defaultTemplate={whatsappMeeting ? "remarcacao" : "convite_r1"}
+          onClose={() => {
+            setWhatsappClient(null);
+            setWhatsappMeeting(null);
+          }}
         />
       )}
     </section>
@@ -975,9 +967,11 @@ function DashboardMeetingsCalendar() {
 function RescheduleMeetingModal({
   meeting,
   onClose,
+  onOpenWhatsApp,
 }: {
   meeting: NormalizedMeeting;
   onClose: () => void;
+  onOpenWhatsApp: () => void;
 }) {
   const updateClientMut = useUpdateClient();
   const { notify } = useDialogs();
@@ -1009,6 +1003,36 @@ function RescheduleMeetingModal({
     setDateVal(meeting.dateKey);
     setTimeVal(meeting.timeStr || "10:00");
   }, [meeting.dateKey, meeting.timeStr]);
+
+  // F8 — Registro opcional: marca no histórico que o evento foi criado
+  // no calendário (o link é manual; o Google não confirma para nós, então
+  // é o operador quem registra). Não altera nenhum dado do cliente.
+  const handleRegisterCalendar = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await updateClientMut.mutateAsync({
+        id: meeting.clientId,
+        patch: {},
+        newHistory: [
+          {
+            at: Date.now(),
+            operator: "Operador (Modal Reschedule)",
+            action: `Evento criado no Google Calendar: ${meeting.typeLabel}`,
+          },
+        ],
+      });
+      notify({
+        title: "Registrado no histórico",
+        description: `${meeting.typeLabel} de ${meeting.clientName} marcado como adicionado ao calendário.`,
+        tone: "success",
+      });
+    } catch (err: any) {
+      notify({ title: "Erro ao registrar", description: err?.message, tone: "danger" });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1099,18 +1123,37 @@ function RescheduleMeetingModal({
             </div>
           </div>
 
-          {meeting.whatsapp && (
-            <div className="pt-1">
-              <a
-                href={`https://wa.me/55${meeting.whatsapp.replace(/\D/g, "")}?text=Olá%20${encodeURIComponent(meeting.clientName)},%20gostaria%20de%20confirmar%20a%20remarcação%20da%20nossa%20reunião.`}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-ghost w-full inline-flex items-center justify-center gap-2 text-xs text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10"
-              >
-                <MessageSquare className="size-3.5" /> Avisar Cliente no WhatsApp
-              </a>
-            </div>
-          )}
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onOpenWhatsApp}
+              disabled={!meeting.whatsapp}
+              className="btn-ghost inline-flex items-center justify-center gap-2 text-xs text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10 disabled:opacity-40 disabled:pointer-events-none"
+            >
+              <MessageSquare className="size-3.5" /> Avisar no WhatsApp
+            </button>
+            <a
+              href={buildCalendarLink({
+                title: `${meeting.typeLabel} — ${meeting.clientName}`,
+                start: meeting.dateObj,
+                durationMin: 60,
+                details: `Reunião de ${meeting.typeLabel} com ${meeting.company ?? meeting.clientName}.`,
+              })}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-ghost inline-flex items-center justify-center gap-2 text-xs text-[color:var(--gold-accent)] border border-[color:var(--gold-accent)]/30 hover:bg-[color:var(--gold-accent)]/10"
+            >
+              <CalendarPlus className="size-3.5" /> Adicionar ao calendário
+            </a>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleRegisterCalendar()}
+            className="inline-flex w-full items-center justify-center gap-1.5 text-[11px] font-bold text-[color:var(--slate-light)] transition-colors hover:text-[color:var(--gold-accent)]"
+          >
+            <Check className="size-3" />
+            Marcar como adicionado ao calendário (registra no histórico)
+          </button>
 
           <div className="flex items-center justify-end gap-2 border-t border-[color:var(--border-card)] pt-4">
             <button type="button" onClick={onClose} className="btn-ghost text-xs">
@@ -1124,5 +1167,112 @@ function RescheduleMeetingModal({
       </div>
     </div>,
     document.body
+  );
+}
+
+/* ============================================================
+   OPERAÇÃO EM RISCO — alertas de churn do pipeline comercial
+   Deriva de src/lib/churn.ts (computeChurnAlerts). Cada linha
+   navega para /clientes?q={nome} via useNavigate.
+   ============================================================ */
+function ChurnAlertsPanel({ clients }: { clients: Client[] }) {
+  const navigate = useNavigate();
+  const updateClientMut = useUpdateClient();
+  const alerts = useMemo(() => computeChurnAlerts(clients), [clients]);
+  const [npsTarget, setNpsTarget] = useState<Client | null>(null);
+
+  if (alerts.length === 0) return null;
+
+  const LEVEL_STYLE: Record<string, string> = {
+    critica: "border-rose-500/40 bg-rose-500/10 text-rose-400",
+    alta: "border-amber-500/40 bg-amber-500/10 text-amber-400",
+    media: "border-sky-500/30 bg-sky-500/10 text-sky-400",
+    info: "border-[color:var(--border-card)] bg-[color:var(--surface-raised)] text-[color:var(--slate-light)]",
+  };
+  const LEVEL_BAR: Record<string, string> = {
+    critica: "bg-rose-500",
+    alta: "bg-amber-500",
+    media: "bg-sky-500",
+    info: "bg-[color:var(--slate-light)]",
+  };
+  const LEVEL_LABEL: Record<string, string> = {
+    critica: "Crítica",
+    alta: "Alta",
+    media: "Média",
+    info: "Info",
+  };
+  const critical = alerts.filter((a) => a.level === "critica" || a.level === "alta").length;
+
+  return (
+    <section className="panel-sunken animate-rise mb-8 overflow-hidden rounded-xl border border-[color:var(--border-card)] bg-[color:var(--navy-surface)] p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="grid size-9 place-items-center rounded-lg bg-[color:var(--rose-500)]/10 text-rose-400 border border-rose-500/30">
+            <ShieldAlert className="size-4" />
+          </div>
+          <div>
+            <h3 className="font-display text-sm font-bold uppercase tracking-widest">Operação em Risco</h3>
+            <p className="text-[11px] text-[color:var(--slate-light)]">Atenção automática a contas com risco de churn</p>
+          </div>
+        </div>
+        <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs font-bold text-rose-400">
+          {critical} de {alerts.length} alerta(s) crítico(s)/alto(s)
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+        {alerts.map((a, i) => {
+          const client = clients.find((c) => String(c.id) === a.clientId) ?? null;
+          const isNpsDue = a.key === "nps_due";
+          return (
+            <button
+              key={`${a.clientId}-${a.key}-${i}`}
+              type="button"
+              onClick={() => {
+                // nps_due abre a pesquisa diretamente; demais navegam para a ficha.
+                if (isNpsDue && client) setNpsTarget(client);
+                else void navigate({ to: "/clientes", search: { q: a.clientName } });
+              }}
+              className={`tap text-left rounded-lg border p-3 transition-colors duration-200 hover:brightness-125 ${LEVEL_STYLE[a.level]}`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-xs font-bold">{a.title}</span>
+                <span className="flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                  <span className={`size-1.5 rounded-full ${LEVEL_BAR[a.level]}`} /> {LEVEL_LABEL[a.level]}
+                </span>
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-[color:var(--text-main)]">{a.clientName}</div>
+              <div className="mt-0.5 text-[10px] text-[color:var(--slate-light)]">{a.detail}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      {npsTarget && (
+        <NpsModal
+          client={npsTarget}
+          onClose={() => setNpsTarget(null)}
+          onSave={async (score, comment) => {
+            await updateClientMut.mutateAsync({
+              id: String(npsTarget.id),
+              patch: {
+                accountData: {
+                  ...(npsTarget.accountData ?? {}),
+                  nps: { score, comment: comment || undefined, at: Date.now() },
+                },
+              },
+              newHistory: [
+                {
+                  at: Date.now(),
+                  operator: "Operador",
+                  action: `NPS registrado: ${score}`,
+                  delta: { npsScore: score },
+                },
+              ],
+            });
+          }}
+        />
+      )}
+    </section>
   );
 }

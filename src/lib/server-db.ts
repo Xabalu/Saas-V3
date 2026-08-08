@@ -31,8 +31,9 @@ import {
 
 // ---------------------------------------------------------------------------
 // CLIENTS
-// ---------------------------------------------------------------------------
-export const getClients = createServerFn({ method: "GET" }).handler(async () => {
+/** Busca todos os clientes com histórico embutido (helper compartilhado
+ *  entre getClients e o snapshot mensal — comportamento idêntico). */
+async function queryAllClients(): Promise<Client[]> {
   try {
     try {
       await turso.execute("ALTER TABLE clients ADD COLUMN account_data TEXT;");
@@ -45,6 +46,10 @@ export const getClients = createServerFn({ method: "GET" }).handler(async () => 
     console.error("Error in getClients:", err);
     return [];
   }
+}
+
+export const getClients = createServerFn({ method: "GET" }).handler(async () => {
+  return queryAllClients();
 });
 
 export const getClient = createServerFn({ method: "GET" })
@@ -469,3 +474,126 @@ export const clearAndSeedPlanosComerciais = createServerFn({ method: "POST" })
       });
     }
   });
+
+// ---------------------------------------------------------------------------
+// SNAPSHOTS MENSAIS (KPIs históricos)
+// Única migração nova do plano: tabela `monthly_snapshots`, criada de forma
+// idempotente (CREATE TABLE IF NOT EXISTS) dentro de try/catch, no mesmo
+// padrão de auto-migration usado para `account_data`.
+// ---------------------------------------------------------------------------
+const SNAPSHOT_DDL = `CREATE TABLE IF NOT EXISTS monthly_snapshots (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL DEFAULT 'default-owner',
+  month_key TEXT NOT NULL,
+  mrr REAL NOT NULL DEFAULT 0,
+  active_count INTEGER NOT NULL DEFAULT 0,
+  total_clients INTEGER NOT NULL DEFAULT 0,
+  new_clients INTEGER NOT NULL DEFAULT 0,
+  churned INTEGER NOT NULL DEFAULT 0,
+  transactional_revenue REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE (owner_id, month_key)
+)`;
+
+export interface MonthlySnapshot {
+  id: string;
+  monthKey: string;
+  mrr: number;
+  activeCount: number;
+  totalClients: number;
+  newClients: number;
+  churned: number;
+  transactionalRevenue: number;
+  createdAt: number;
+}
+
+/** Captura o snapshot do mês (uma vez por month_key). Idempotente. */
+export const ensureMonthlySnapshot = createServerFn({ method: "POST" })
+  .validator((monthKey: string) => monthKey)
+  .handler(async ({ data: monthKey }) => {
+    try {
+      await turso.execute(SNAPSHOT_DDL);
+    } catch {}
+
+    const existing = await turso.execute({
+      sql: "SELECT id FROM monthly_snapshots WHERE owner_id = 'default-owner' AND month_key = ?",
+      args: [monthKey],
+    });
+    if (existing.rows.length > 0) return { captured: false };
+
+    const clients = await queryAllClients();
+    const now = Date.now();
+
+    // Mesma regra de MRR do dashboard: soma do closedValue dos ativos
+    // com receita recorrente (revenueType !== "transactional").
+    const mrr = clients
+      .filter((c) => c.stage === "cliente" && c.revenueType !== "transactional")
+      .reduce((s, c) => s + (c.closedValue ?? 0), 0);
+
+    const activeCount = clients.filter((c) => c.stage === "cliente").length;
+    const totalClients = clients.length;
+
+    const [y, m] = monthKey.split("-").map(Number);
+    const monthStart = new Date(y, m - 1, 1, 0, 0, 0, 0).getTime();
+    const nextMonthStart = new Date(y, m, 1, 0, 0, 0, 0).getTime();
+
+    const newClients = clients.filter((c) => {
+      const at = c.createdAt ?? 0;
+      return at >= monthStart && at < nextMonthStart;
+    }).length;
+
+    const transactionalRevenue = clients
+      .filter((c) => c.revenueType === "transactional" && (c.oneOffAt ?? 0) >= monthStart && (c.oneOffAt ?? 0) < nextMonthStart)
+      .reduce((s, c) => s + (c.oneOffValue ?? 0), 0);
+
+    // Churn no mês: movimentos registrados com to_stage = proposta_recusada
+    // ou que marcaram lifecycleStage = churned (clientes distintos).
+    const churnedIds = new Set<string>();
+    for (const c of clients) {
+      for (const h of c.history ?? []) {
+        if (h.at < monthStart || h.at >= nextMonthStart) continue;
+        if (h.to === "proposta_recusada") churnedIds.add(String(c.id));
+        if (h.delta?.lifecycleStage === "churned") churnedIds.add(String(c.id));
+      }
+    }
+
+    // INSERT OR IGNORE: rede de segurança contra race (2 abas capturando o
+    // mesmo mês ao mesmo tempo). O SELECT acima já evita o trabalho desnecessário.
+    await turso.execute({
+      sql: `INSERT OR IGNORE INTO monthly_snapshots (id, owner_id, month_key, mrr, active_count, total_clients, new_clients, churned, transactional_revenue, created_at)
+            VALUES (?, 'default-owner', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        generateId(), monthKey, mrr, activeCount, totalClients, newClients,
+        churnedIds.size, transactionalRevenue, new Date(now).toISOString(),
+      ],
+    });
+
+    return { captured: true };
+  });
+
+/** Lê todos os snapshots (ordenados por mês, decrescente). */
+export const getMonthlySnapshots = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    await turso.execute(SNAPSHOT_DDL);
+    const rs = await turso.execute({
+      sql: "SELECT * FROM monthly_snapshots WHERE owner_id = 'default-owner' ORDER BY month_key DESC",
+    });
+    return rs.rows.map((r) => {
+      const row = r as unknown as Record<string, unknown>;
+      return {
+        id: String(row.id),
+        monthKey: String(row.month_key),
+        mrr: Number(row.mrr ?? 0),
+        activeCount: Number(row.active_count ?? 0),
+        totalClients: Number(row.total_clients ?? 0),
+        newClients: Number(row.new_clients ?? 0),
+        churned: Number(row.churned ?? 0),
+        transactionalRevenue: Number(row.transactional_revenue ?? 0),
+        createdAt: new Date(String(row.created_at)).getTime(),
+      } as MonthlySnapshot;
+    });
+  } catch (err) {
+    console.error("Error in getMonthlySnapshots:", err);
+    return [];
+  }
+});

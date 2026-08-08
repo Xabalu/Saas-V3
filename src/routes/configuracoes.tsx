@@ -1,5 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Settings, Eye, Presentation, RotateCcw } from "lucide-react";
+import {
+  Settings,
+  Eye,
+  Presentation,
+  RotateCcw,
+  TrendingUp,
+} from "lucide-react";
 import { useSettingsStore, type StartupStagePref } from "@/lib/stores/settings-store";
 import { useDialogs } from "@/components/app-dialogs";
 
@@ -89,6 +95,36 @@ function SettingsPage() {
           <div className="mt-1 flex justify-between text-[10px] uppercase tracking-wider text-[color:var(--slate-light)]">
             <span>5s</span><span>120s</span>
           </div>
+        </div>
+      </section>
+
+      <section className="glass-card mt-5 p-5">
+        <h2 className="flex items-center gap-2 font-display text-sm uppercase tracking-wide">
+          <TrendingUp className="size-4 text-[color:var(--gold-accent)]" />{" "}
+          Rentabilidade
+        </h2>
+        <div className="mt-4 rounded-xl border border-[color:var(--border-card)] p-4">
+          <label htmlFor="mv3-op-cost" className="text-sm font-medium">
+            Custo operacional estimado por cliente{" "}
+            <span className="text-[color:var(--gold-accent)]">
+              R$ {s.operationalCostPerClient.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+            </span>
+            /mês
+          </label>
+          <input
+            id="mv3-op-cost"
+            type="range"
+            min={0}
+            max={5000}
+            step={50}
+            value={s.operationalCostPerClient}
+            onChange={(e) => s.set("operationalCostPerClient", Math.max(0, Math.min(5000, Number(e.target.value) || 0)))}
+            className="mt-3 w-full accent-[color:var(--gold-accent)]"
+          />
+          <p className="mt-2 text-[11px] text-[color:var(--slate-light)]">
+            Usado no cálculo de margem dos relatórios (receita do cliente −
+            custo estimado). Valor estimado, salvo neste dispositivo.
+          </p>
         </div>
       </section>
 

@@ -11,6 +11,8 @@ export interface AppSettings {
   clientModeDelay: number;
   /** Comportamento ao abrir o sistema em relação ao Modo Palco. */
   startupStage: StartupStagePref;
+  /** Custo operacional estimado por cliente (R$/mês) — usado na margem dos relatórios. */
+  operationalCostPerClient: number;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -18,6 +20,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   clientModeAutoReenable: true,
   clientModeDelay: 15,
   startupStage: "ask",
+  operationalCostPerClient: 0,
 };
 
 const KEY = "mv3-settings";
@@ -48,8 +51,20 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   set: (key, value) => {
     set({ [key]: value } as any);
-    const { clientModeOnStartup, clientModeAutoReenable, clientModeDelay, startupStage } = get();
-    persist({ clientModeOnStartup, clientModeAutoReenable, clientModeDelay, startupStage });
+    const {
+      clientModeOnStartup,
+      clientModeAutoReenable,
+      clientModeDelay,
+      startupStage,
+      operationalCostPerClient,
+    } = get();
+    persist({
+      clientModeOnStartup,
+      clientModeAutoReenable,
+      clientModeDelay,
+      startupStage,
+      operationalCostPerClient,
+    });
   },
   reset: () => {
     set({ ...DEFAULT_SETTINGS });

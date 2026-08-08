@@ -22,14 +22,33 @@ import {
   RotateCcw,
   Building2,
   ShieldCheck,
+  ClipboardList,
+  History,
+  Send,
+  CalendarClock,
 } from "lucide-react";
 import { type Client, type ClientAccountData, type LifecycleStage, type StageKey } from "@/lib/db";
 import { useClients, useCreateClient, useUpdateClient, usePipelineColumns } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
 import { brl, parseBRLInput } from "@/lib/utils/currency";
 import { maskWhatsapp } from "@/lib/utils/mask";
+import { computeActivation, type ActivationSummary } from "@/lib/activation";
+import { ClientTimeline } from "@/components/client-timeline";
+import { formatBRDateTime } from "@/lib/date-utils";
+import { WhatsAppModal } from "@/components/whatsapp-modal";
+import { NpsModal } from "@/components/nps-modal";
+import {
+  getClientWhatsapp,
+  WHATSAPP_TEMPLATES,
+  renewalDueText,
+  formatMeetingText,
+} from "@/lib/whatsapp";
+import { buildCalendarLink, parseMeetingItem, type NormalizedMeeting } from "@/lib/meeting-utils";
 
 export const Route = createFileRoute("/clientes")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    q: typeof search.q === "string" ? search.q : "",
+  }),
   head: () => ({
     meta: [
       { title: "Clientes V3 — Gestão de Contas — SaaS Método V3" },
@@ -47,12 +66,17 @@ function ClientesV3Page() {
   const { data: clients = [] } = useClients();
   const updateClientMut = useUpdateClient();
   const { confirm, notify } = useDialogs();
+  const { q: searchQ } = Route.useSearch();
 
   const [tab, setTab] = useState<TabFilter>("ativos");
-  const [q, setQ] = useState("");
+  // Inicializa a busca com o parâmetro `?q=` (usado pelo painel de risco do dashboard).
+  const [q, setQ] = useState(searchQ);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [npsClient, setNpsClient] = useState<Client | null>(null);
+  const [whatsappClient, setWhatsappClient] = useState<Client | null>(null);
+  const [whatsappMeeting, setWhatsappMeeting] = useState<NormalizedMeeting | null>(null);
 
   // Clientes considerados "de fato" (estágio 'cliente', ou lifecycleStage == 'recurring_customer'/'churned')
   const clientList = useMemo(() => {
@@ -142,6 +166,40 @@ function ClientesV3Page() {
     }
   };
 
+  /** Grava campos do account_data preservando o objeto completo (o updateClient
+   *  substitui o JSON inteiro quando não há patch de reunião — merge explícito). */
+  const saveAccountData = async (client: Client, patch: Partial<ClientAccountData>, history?: { action: string; operator: string }) => {
+    await updateClientMut.mutateAsync({
+      id: String(client.id!),
+      patch: {
+        accountData: { ...(client.accountData ?? {}), ...patch },
+      },
+      ...(history ? { newHistory: [{ at: Date.now(), operator: history.operator, action: history.action }] } : {}),
+    });
+  };
+
+  /** Conclui a ativação manual quando o checklist atinge 8/8. */
+  const handleCompleteActivation = async (client: Client) => {
+    const ok = await confirm({
+      title: `Concluir ativação de ${client.name}?`,
+      description: "Todos os 8 itens do checklist estão preenchidos. A conta será marcada como ativada.",
+      confirmLabel: "Concluir ativação",
+      tone: "gold",
+    });
+    if (!ok) return;
+    try {
+      await saveAccountData(client, { activatedAt: Date.now() }, { action: "Ativação concluída", operator: "Operador" });
+      notify({ title: "Conta ativada com sucesso!", tone: "success" });
+    } catch (err: any) {
+      notify({ title: "Erro ao ativar conta", description: err?.message, tone: "danger" });
+    }
+  };
+
+  const handleOpenWhatsApp = (client: Client, meeting?: NormalizedMeeting) => {
+    if (meeting) setWhatsappMeeting(meeting);
+    setWhatsappClient(client);
+  };
+
   return (
     <div className="mx-auto max-w-[1600px] p-4 md:p-6 animate-tab-in">
       {/* HEADER DA PÁGINA */}
@@ -226,6 +284,9 @@ function ClientesV3Page() {
             onCopy={handleCopy}
             onChurn={handleChurn}
             onReactivate={handleReactivate}
+            onOpenWhatsApp={handleOpenWhatsApp}
+            onOpenNps={setNpsClient}
+            onCompleteActivation={handleCompleteActivation}
           />
         ))}
 
@@ -251,6 +312,34 @@ function ClientesV3Page() {
       {isAddModalOpen && (
         <AddClientAccountModal
           onClose={() => setIsAddModalOpen(false)}
+        />
+      )}
+
+      {/* MODAL DE NPS */}
+      {npsClient && (
+        <NpsModal
+          client={npsClient}
+          onClose={() => setNpsClient(null)}
+          onSave={async (score, comment) => {
+            await saveAccountData(
+              npsClient,
+              { nps: { score, comment, at: Date.now() } },
+              { action: `NPS registrado: ${score}`, operator: "Operador" }
+            );
+          }}
+        />
+      )}
+
+      {/* MODAL DE WHATSAPP */}
+      {(whatsappClient || whatsappMeeting) && (
+        <WhatsAppModal
+          client={whatsappClient ?? (clients.find((cl) => cl.id === whatsappMeeting?.clientId) ?? null)}
+          meeting={whatsappMeeting ?? undefined}
+          defaultTemplate={whatsappMeeting ? "remarcacao" : "convite_r1"}
+          onClose={() => {
+            setWhatsappClient(null);
+            setWhatsappMeeting(null);
+          }}
         />
       )}
     </div>
@@ -760,17 +849,36 @@ function ClientCardItem({
   onCopy,
   onChurn,
   onReactivate,
+  onOpenWhatsApp,
+  onOpenNps,
+  onCompleteActivation,
 }: {
   client: Client;
   onEdit: (client: Client) => void;
   onCopy: (text: string | undefined, label: string) => void;
   onChurn: (client: Client) => void;
   onReactivate: (client: Client) => void;
+  onOpenWhatsApp: (client: Client, meeting?: NormalizedMeeting) => void;
+  onOpenNps: (client: Client) => void;
+  onCompleteActivation: (client: Client) => void;
 }) {
-  const [activeTab, setActiveTab] = useState<"geral" | "ids" | "contato">("geral");
+  const [activeTab, setActiveTab] = useState<"geral" | "ids" | "contato" | "historico">("geral");
   const acc = c.accountData ?? {};
   const isChurn = c.lifecycleStage === "churned" || c.stage === "proposta_recusada";
   const whatsappNumber = acc.interlocutorWhatsapp || c.whatsapp || "";
+  const activation: ActivationSummary = useMemo(() => computeActivation(acc), [acc]);
+  const isActivated = Boolean(acc.activatedAt);
+  const hasNps = Boolean(acc.nps?.score !== undefined);
+
+  // Reuniões normalizadas para os botões de WhatsApp/Calendário
+  const meetings: NormalizedMeeting[] = useMemo(() => {
+    const list: NormalizedMeeting[] = [];
+    const m1 = parseMeetingItem(String(c.id), c.name, c.company, getClientWhatsapp(c), "reuniao1Date", "Diagnóstico (R1)", c.reuniao1Date);
+    if (m1) list.push(m1);
+    const m2 = parseMeetingItem(String(c.id), c.name, c.company, getClientWhatsapp(c), "reuniao2Date", "Proposta (R2)", c.reuniao2Date || c.accountData?.reuniao2Date);
+    if (m2) list.push(m2);
+    return list;
+  }, [c]);
 
   return (
     <div
@@ -800,6 +908,49 @@ function ClientCardItem({
           >
             {isChurn ? "Cancelado" : "Ativo"}
           </span>
+        </div>
+
+        {/* CHIP DE ATIVAÇÃO */}
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenNps(c)}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider transition ${
+              hasNps
+                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                : "border-[color:var(--border-card)] bg-[color:var(--navy-deep)] text-[color:var(--slate-light)] hover:border-[color:var(--border-glass)]"
+            }`}
+            title={hasNps ? `NPS ${acc.nps?.score}/10` : "Registrar NPS"}
+          >
+            <CheckCircle2 className="size-3" />
+            {hasNps ? `NPS ${acc.nps?.score}/10` : "NPS pendente"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenWhatsApp(c)}
+            className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400 transition hover:bg-emerald-500/20"
+            title="Enviar mensagem no WhatsApp"
+          >
+            <Send className="size-3" /> WhatsApp
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onCompleteActivation(c)}
+            disabled={!activation.complete || isActivated}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider transition ${
+              isActivated
+                ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-400"
+                : activation.complete
+                  ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/10 text-[color:var(--gold-accent)] hover:bg-[color:var(--gold-accent)]/20"
+                  : "border-[color:var(--border-card)] bg-[color:var(--navy-deep)] text-[color:var(--slate-light)] hover:border-[color:var(--border-glass)]"
+            }`}
+            title={isActivated ? `Ativada em ${formatBRDateTime(acc.activatedAt ?? 0)}` : `Ativação ${activation.done}/${activation.total}${activation.complete ? " — clique para concluir" : ""}`}
+          >
+            <ClipboardList className="size-3" />
+            {isActivated ? "Ativada" : `Ativação ${activation.done}/${activation.total}`}
+          </button>
         </div>
 
         {/* BARRA DE ATALHOS RÁPIDOS (SEMPRE VISÍVEL - ACESSO EM 1 CLIQUE) */}
@@ -845,15 +996,14 @@ function ClientCardItem({
           </div>
 
           {whatsappNumber && (
-            <a
-              href={`https://wa.me/55${whatsappNumber.replace(/\D/g, "")}`}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() => onOpenWhatsApp(c)}
               className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400 hover:underline bg-emerald-500/10 px-2 py-1 rounded border border-emerald-500/20"
             >
               <MessageSquare className="size-3" />
               {maskWhatsapp(whatsappNumber)}
-            </a>
+            </button>
           )}
         </div>
 
@@ -891,6 +1041,18 @@ function ClientCardItem({
             }`}
           >
             Contato & Notas
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("historico")}
+            className={`px-2 py-1 font-semibold transition border-b-2 ${
+              activeTab === "historico"
+                ? "border-[color:var(--gold-accent)] text-[color:var(--gold-accent)]"
+                : "border-transparent text-[color:var(--slate-light)] hover:text-[color:var(--text-main)]"
+            }`}
+          >
+            <History className="mr-1 inline size-3 align-[-2px]" />
+            Histórico
           </button>
         </div>
 
@@ -981,14 +1143,13 @@ function ClientCardItem({
                   <div>
                     WhatsApp:{" "}
                     {whatsappNumber ? (
-                      <a
-                        href={`https://wa.me/55${whatsappNumber.replace(/\D/g, "")}`}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => onOpenWhatsApp(c)}
                         className="font-mono text-emerald-400 hover:underline"
                       >
                         {maskWhatsapp(whatsappNumber)}
-                      </a>
+                      </button>
                     ) : (
                       " Sem número"
                     )}
@@ -1009,8 +1170,47 @@ function ClientCardItem({
               )}
             </>
           )}
+
+          {activeTab === "historico" && (
+            <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 p-3">
+              <ClientTimeline history={c.history ?? []} />
+            </div>
+          )}
         </div>
       </div>
+
+      {/* REUNIÕES & AÇÕES RÁPIDAS */}
+      {meetings.length > 0 && (
+        <div className="mt-3 space-y-1.5 shrink-0">
+          {meetings.map((m) => (
+            <div key={m.clientId + m.field} className="flex items-center justify-between rounded-lg border border-[color:var(--border-card)] bg-[color:var(--navy-deep)]/60 px-2 py-1.5 text-[10px]">
+              <span className="inline-flex items-center gap-1 text-[color:var(--slate-light)]">
+                <CalendarClock className="size-3 text-[color:var(--gold-accent)]" />
+                {m.typeLabel}: {m.formattedDate}
+              </span>
+              <span className="flex items-center gap-1">
+                <a
+                  href={buildCalendarLink({ title: `${m.typeLabel} — ${c.name}`, start: m.dateObj, durationMin: 60, details: `Reunião de ${m.typeLabel} com ${c.company ?? c.name}.` })}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-bold text-sky-400 transition hover:bg-sky-500/20"
+                  title="Adicionar ao Google Calendar"
+                >
+                  <Calendar className="size-3" /> Agenda
+                </a>
+                <button
+                  type="button"
+                  onClick={() => onOpenWhatsApp(c, m)}
+                  className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-bold text-emerald-400 transition hover:bg-emerald-500/20"
+                  title="Enviar convite/remarcação no WhatsApp"
+                >
+                  <Send className="size-3" /> WhatsApp
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* BARRA DE AÇÕES DO CARD */}
       <div className="mt-4 flex items-center justify-between border-t border-[color:var(--border-card)] pt-3 shrink-0">
