@@ -785,22 +785,53 @@ export const runClassificationAi = createServerFn({ method: "POST" })
 
     if (!res.ok) {
       const status = res.status;
-      throw new Error(`NVIDIA NIM retornou HTTP ${status}. Verifique a chave em Configurações.`);
+      let detail = "";
+      try {
+        const errBody = (await res.json()) as { error?: { message?: string } | string; message?: string };
+        const msg = typeof errBody.error === "string" ? errBody.error : errBody.error?.message ?? errBody.message ?? "";
+        if (msg) detail = ` — ${msg}`;
+      } catch {}
+      throw new Error(`NVIDIA NIM retornou HTTP ${status}${detail}. Verifique a chave/modelo em Configurações → IA / Classificação.`);
     }
 
     const payload = (await res.json()) as {
       choices?: { message?: { content?: string } }[];
     };
-    const content = payload.choices?.[0]?.message?.content ?? "";
-    const cleaned = content
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/```\s*$/i, "")
-      .trim();
+    // content pode vir como string ou (em alguns modelos) vir aninhado. Pegamos o primeiro.
+    let content = payload.choices?.[0]?.message?.content ?? "";
+    if (typeof content !== "string") content = String(content ?? "");
+    if (!content.trim()) {
+      throw new Error("A IA não retornou conteúdo (resposta vazia). Tente novamente ou ajuste o prompt.");
+    }
+    // Alguns modelos envolvem o JSON em bloco de código ou texto extra: extraímos o
+    // primeiro {... ...} balanceado para恢复正常 robustez no parse.
+    const fence = content.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
+    const candidate = extractJsonObject(fence);
     let parsed: RawAiResult;
     try {
-      parsed = JSON.parse(cleaned) as RawAiResult;
-    } catch {
-      throw new Error("A IA não retornou JSON válido. Tente novamente.");
+      parsed = JSON.parse(candidate) as RawAiResult;
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      throw new Error(`Não foi possível interpretar o JSON da IA (${why}). Tente novamente.`);
     }
     return parsed;
   });
+
+/** Extrai o primeiro objeto JSON {...} balanceado de uma string. Se não houver
+ *  chaves, retorna a string limpa (deixa JSON.parse falhar com mensagem útil). */
+function extractJsonObject(raw: string): string {
+  const start = raw.indexOf("{");
+  if (start === -1) return raw;
+  let depth = 0;
+  for (let i = start; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return raw.slice(start, i + 1);
+    }
+  }
+  // Fechamento incompleto (IA truncou): fecha o quanto dá.
+  return raw.slice(start);
+}
+

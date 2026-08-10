@@ -229,7 +229,26 @@ export interface RawAiResult {
   };
   platforms?: Partial<Record<PlatformKey, PlatformData>>;
   aiAudit?: { content?: string; date?: string };
+  /** Concorrentes sugeridos pela IA (até 3) próximos da empresa. */
+  competitors?: RawCompetitor[];
 }
+
+export interface RawCompetitor {
+  name?: string;
+  businessName?: string;
+  cnpj?: string;
+  address?: string;
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
+  website?: string;
+  city?: string;
+  uf?: string;
+  distanceKm?: number;
+  platforms?: Partial<Record<PlatformKey, PlatformData>>;
+  aiAudit?: { content?: string; date?: string };
+}
+
 
 /** Converte { businessName→establishmentName, email→email, mainCategory→niche display, ... }. */
 export function normalizeAiResult(
@@ -249,7 +268,8 @@ export function normalizeAiResult(
       email: (ci.email ?? base.clientInfo.email ?? "").trim(), // B5
       whatsapp: ci.whatsapp?.trim() || ci.phone?.trim() || base.clientInfo.whatsapp,
       telefone: ci.phone?.trim() || base.clientInfo.telefone,
-      cnpj: (ci.cnpj ?? base.clientInfo.cnpj ?? "").replace(/\D/g, ""),
+      // Mantém o CNPJ com máscara amigável; se a IA retornar só dígitos, preserva os dígitos.
+      cnpj: (ci.cnpj ?? base.clientInfo.cnpj ?? "").replace(/\D/g, "") || (ci.cnpj ?? ""),
       city: ci.city?.trim() || base.clientInfo.city,
       uf: (ci.uf ?? base.clientInfo.uf ?? "").trim().toUpperCase(),
       address: ci.address?.trim() || base.clientInfo.address,
@@ -262,6 +282,30 @@ export function normalizeAiResult(
     },
   };
   return recomputeScores(merged);
+}
+
+/** Normaliza um concorrente retornado pela IA para um ClassificationData "vazio"
+ *  preenchido com os dados daquele concorrente (preservando o score zerado onde
+ *  a IA não informou nada). Reaproveita o mesmíssimo caminho de normalização. */
+export function normalizeCompetitor(raw: RawCompetitor): ClassificationData {
+  const base = createInitialClassificationData();
+  return normalizeAiResult(base, {
+    clientInfo: {
+      businessName: raw.businessName ?? raw.name,
+      company: raw.businessName ?? raw.name,
+      cnpj: raw.cnpj,
+      mainCategory: undefined,
+      address: raw.address,
+      phone: raw.phone,
+      whatsapp: raw.whatsapp,
+      email: raw.email,
+      website: raw.website,
+      city: raw.city,
+      uf: raw.uf,
+    },
+    platforms: raw.platforms,
+    aiAudit: raw.aiAudit,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -282,49 +326,101 @@ export const NVIDIA_MODELS = [
 
 export interface RunClassificationAiInput {
   mode: "auto" | "manual";
-  /** Modo auto: dados para a IA pesquisar. */
+  /** Modo auto (busca pela IA): CNPJ é OBRIGATÓRIO. */
   businessName?: string;
   cnpj?: string;
   websiteUrl?: string;
-  context?: string; // cidade/estado
+  /** Filtro geográfico obrigatório no modo auto: limita a busca. */
+  uf?: string;
+  city?: string;
+  /** raio em km para a busca de concorrentes (default 3). */
+  competitorRadiusKm?: number;
   /** Modo manual: URLs fornecidas pelo usuário (até 7). */
   urls?: string[];
 }
 
 export function buildClassificationPrompt(input: RunClassificationAiInput): string {
+  const radius = input.competitorRadiusKm ?? 3;
+
   const sources =
     input.mode === "auto"
-      ? `DADOS DE ENTRADA PARA BUSCA AMPLA:\n- Nome do negócio: ${input.businessName ?? ""}\n- CNPJ: ${input.cnpj ?? ""}\n- Website: ${input.websiteUrl ?? ""}\n- Contexto (cidade/estado): ${input.context ?? ""}`
-      : `FONTES DE DADOS FORNECIDAS PELO USUÁRIO (analise SOMENTE estas):\n${(input.urls ?? [])
-          .filter(Boolean)
-          .join("\n")}`;
+      ? [
+          `DADOS DE ENTRADA (busca automática):`,
+          `- CNPJ (EXATO, obrigatório): ${input.cnpj ?? ""}`,
+          `- UF (contexto geográfico OBRIGATÓRIO): ${input.uf ?? ""}`,
+          `- Cidade (contexto geográfico OBRIGATÓRIO): ${input.city ?? ""}`,
+          `- Nome do negócio (opcional, se informativo): ${input.businessName ?? ""}`,
+          `- Website (opcional, se informativo): ${input.websiteUrl ?? ""}`,
+        ].join("\n")
+      : [
+          `FONTES FORNECIDAS PELO USUÁRIO (analise SOMENTE estas URLs):`,
+          ...(input.urls ?? []).filter(Boolean),
+        ].join("\n");
 
   const perPlatform = PLATFORM_KEYS.map((k) => {
     const ids = PLATFORM_QUESTIONS[k]
       .map(
         (q) =>
-          `    "${q.id}": { "score": 0, "critical": "...", "constructive": "..." }`,
+          `      "${q.id}": { "score": 0, "critical": "", "constructive": "" }`,
       )
       .join(",\n");
-    return `  "${k}": {\n    "exists": "true" | "false",\n    "answers": {\n${ids}\n    }\n  }`;
+    return `    "${k}": {\n      "exists": "true" | "false",\n      "targetUrl": "",\n      "answers": {\n${ids}\n      }\n    }`;
+  }).join(",\n");
+
+  // Mesma estrutura para o array de concorrentes.
+  const competitorPlatformSchema = PLATFORM_KEYS.map((k) => {
+    const ids = PLATFORM_QUESTIONS[k]
+      .map(
+        (q) =>
+          `        "${q.id}": { "score": 0, "critical": "", "constructive": "" }`,
+      )
+      .join(",\n");
+    return `      "${k}": {\n        "exists": "true" | "false",\n        "answers": {\n${ids}\n        }\n      }`;
   }).join(",\n");
 
   return [
     `Você é o Dr. Marcus Silva, Analista de BI Sênior. Audite a presença digital do estabelecimento.`,
     sources,
     ``,
-    `Responda SOMENTE com JSON válido (sem markdown, sem crases) exatamente neste formato:`,
+    `⚠️ REGRAS ANTI-ALUCINAÇÃO (CRÍTICO):`,
+    `- NUNCA use outra empresa que NÃO seja a EXATA do CNPJ informado.`,
+    `- Se existirem empresas com nomes/CNPJs parecidos em outras regiões, IGNORE-as: o resultado deve ser somente da empresa daquele CNPJ NAQUELA UF/cidade.`,
+    `- O UF e a CIDADE delimitam a busca. Se não houver evidência, marque exists="false" e score=0 — NÃO invente dados.`,
+    `- Se você não encontrar uma informação (email, site, etc.), use string vazia. NÃO chute.`,
+    ``,
+    ...(input.mode === "auto"
+      ? [
+          `CONCORRENTES: liste ATÉ 3 concorrentes da MESMA empresa (mesmo nicho) que estejam a no MÁXIMO ${radius} km da localização informada (${input.city ?? ""}/${input.uf ?? ""}).`,
+          `Se não houver concorrentes nesse raio, use os da mesma cidade. Se ainda assim não houver, retorne o array vazio.`,
+          `Para cada concorrente, informe também "distanceKm" (distância aproximada em km da empresa principal).`,
+        ]
+      : [
+          `CONCORRENTES: se nas URLs/dados fornecidos você identificar outras EMPRESAS da MESMA empresa (mesmo nicho), liste ATÉ 3 delas; se não houver evidência, retorne o array vazio. NÃO invente concorrentes.`,
+        ]),
+    ``,
+    `Responda SOMENTE com JSON válido (sem markdown, sem crases) EXATAMENTE neste formato:`,
     `{`,
     `  "clientInfo": { "businessName": "", "company": "", "cnpj": "", "mainCategory": "", "address": "", "phone": "", "whatsapp": "", "email": "", "website": "", "city": "", "uf": "" },`,
     `  "platforms": {`,
     perPlatform,
     `  },`,
-    `  "aiAudit": { "content": "## Pontos Fortes\\n...\\n\\n## Pontos Fracos\\n...\\n\\n## Recomendações\\n- ..." }`,
+    `  "aiAudit": { "content": "## Pontos Fortes\\n...\\n\\n## Pontos Fracos\\n...\\n\\n## Recomendações\\n- ..." },`,
+    `  "competitors": [`,
+    `    {`,
+    `      "name": "", "businessName": "", "cnpj": "", "address": "", "phone": "", "whatsapp": "", "email": "", "website": "", "city": "", "uf": "", "distanceKm": 0,`,
+    `      "platforms": {`,
+    competitorPlatformSchema,
+    `      },`,
+    `      "aiAudit": { "content": "..." }`,
+    `    }`,
+    `  ]`,
     `}`,
     ``,
-    `Regras: exists "true" apenas se houver evidência; scores 0|2|3; strings vazias para desconhecidos; aiAudit.content em markdown com Pontos Fortes/Fracos/Recomendações.`,
+    `Regras finais: exists "true" APENAS se houver evidência online; scores 0|2|3 (0=não, 2=parcial, 3=sim); strings vazias para desconhecidos; aiAudit.content em markdown com seções Pontos Fortes/Fracos/Recomendações.`,
   ].join("\n");
 }
+
+
 
 // ---------------------------------------------------------------------------
 // Pequenos helpers de exibição

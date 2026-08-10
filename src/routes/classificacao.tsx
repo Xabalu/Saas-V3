@@ -3,11 +3,9 @@ import { useMemo, useState } from "react";
 import {
   ArrowLeft,
   Check,
-  Link2,
   Loader2,
   Plus,
   Sparkles,
-  Trash2,
   X,
 } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -41,11 +39,14 @@ import {
   createInitialClassificationData,
   recomputeScores,
   normalizeAiResult,
+  normalizeCompetitor,
   formatClassificationDate,
   type RawAiResult,
+  type RawCompetitor,
 } from "@/lib/classification";
 import { formatContent } from "@/lib/classification-markdown";
 import { maskCpfCnpj, maskWhatsapp } from "@/lib/utils/mask";
+import { UF_OPTIONS, citiesForUf } from "@/lib/utils/locations";
 
 export const Route = createFileRoute("/classificacao")({
   head: () => ({
@@ -98,6 +99,8 @@ function ClassificationPage() {
   const [successOpen, setSuccessOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  /** Banner mostrando que a IA já preencheu dados (apenas no target ativo). */
+  const [aiApplied, setAiApplied] = useState<Record<string, boolean>>({});
 
   const active = targets[activeIndex];
 
@@ -144,8 +147,56 @@ function ClassificationPage() {
   };
 
   const onApplyAi = (raw: RawAiResult) => {
-    updateActive((d) => normalizeAiResult(d, raw));
+    // 1) Aplica o resultado no cliente principal (t0).
+    setTargets((prev) =>
+      prev.map((t, i) => (i === 0 ? { ...t, data: normalizeAiResult(t.data, raw) } : t)),
+    );
+
+    // 2) Aplica os concorrentes (até 3) em t1/t2/t3 — somente nas posições que
+    //    ainda NÃO foram tocadas pelo usuário (preserva o que ele preencheu).
+    const comps = (raw.competitors ?? []).filter(Boolean).slice(0, 3) as RawCompetitor[];
+    setTargets((prev) => {
+      let next = prev.slice();
+      for (let idx = 0; idx < comps.length; idx++) {
+        const compData = normalizeCompetitor(comps[idx]);
+        const slot = idx + 1;
+        const existing = next[slot];
+        const userTouched =
+          existing &&
+          (existing.data.clientInfo.establishmentName?.trim() ||
+            Object.values(existing.data.platforms).some(
+              (p) => p?.exists !== "" || Object.values(p?.answers ?? {}).some((a) => (a?.score ?? 0) > 0),
+            ));
+        if (existing && userTouched) {
+          // preserva: só preenche o nome se estiver vazio
+          if (!existing.data.clientInfo.establishmentName?.trim()) {
+            next[slot] = { ...existing, data: { ...existing.data, clientInfo: { ...existing.data.clientInfo, establishmentName: compData.clientInfo.establishmentName } } };
+          }
+          continue;
+        }
+        const newTarget: Target = {
+          id: `t${slot}`,
+          label: `Concorrente ${slot}`,
+          data: compData,
+        };
+        if (next[slot]) next[slot] = newTarget;
+        else next.push(newTarget);
+      }
+      return next;
+    });
+
+    const appliedMap: Record<string, boolean> = { t0: true };
+    for (let idx = 0; idx < comps.length; idx++) appliedMap[`t${idx + 1}`] = true;
+    setAiApplied((prev) => ({ ...prev, ...appliedMap }));
     setTab("resultados");
+    notify({
+      title: "Análise da IA aplicada",
+      description:
+        comps.length > 0
+          ? `Cliente + ${comps.length} concorrente(s) preenchidos.`
+          : "Cliente principal preenchido (sem concorrentes próximos).",
+      tone: "success",
+    });
   };
 
   const save = async () => {
@@ -611,6 +662,80 @@ function ClassificationPage() {
             )}
           </section>
 
+          {/* O que a IA preencheu — só aparece quando a análise rodou para o alvo ativo */}
+          {aiApplied[active?.id ?? ""] && (
+            <div className="md:col-span-2">
+              <section className="glass-card p-4">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h3 className="font-display text-base font-bold">O que a IA preencheu</h3>
+                  <span className="rounded-full bg-[color:var(--gold-accent)]/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[color:var(--gold-accent)]">
+                    {active?.label}
+                  </span>
+                </div>
+
+                {/* Dados cadastrais vindos da IA */}
+                <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {AiInfoChip("Estabelecimento", active?.data.clientInfo.establishmentName)}
+                  {AiInfoChip("Empresa", active?.data.clientInfo.company)}
+                  {AiInfoChip("CNPJ", active?.data.clientInfo.cnpj)}
+                  {AiInfoChip("E-mail", active?.data.clientInfo.email)}
+                  {AiInfoChip("WhatsApp", active?.data.clientInfo.whatsapp ?? active?.data.clientInfo.telefone)}
+                  {AiInfoChip("Cidade/UF", [active?.data.clientInfo.city, active?.data.clientInfo.uf].filter(Boolean).join("/"))}
+                  {AiInfoChip("Nicho", active?.data.clientInfo.niche)}
+                  {AiInfoChip("Site", active?.data.clientInfo.targetUrl)}
+                </div>
+
+                {/* Tabela por plataforma */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-[color:var(--border-card)] text-left text-[10px] uppercase tracking-wider text-[color:var(--slate-light)]">
+                        <th className="py-2 pr-3 font-semibold">Plataforma</th>
+                        <th className="px-3 py-2 font-semibold">Presença</th>
+                        <th className="px-3 py-2 font-semibold">Score</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {PLATFORM_KEYS.map((k) => {
+                        const exists = active?.data.platforms[k]?.exists ?? "";
+                        const score = calcPlatformScore(active?.data.platforms[k], PLATFORM_QUESTIONS[k]);
+                        return (
+                          <tr key={k} className="border-b border-[color:var(--border-card)]/50">
+                            <td className="py-2 pr-3 font-medium">{PLATFORM_LABELS[k]}</td>
+                            <td className="px-3 py-2">
+                              {exists === "true" ? (
+                                <span className="rounded-full bg-[color:var(--success)]/15 px-2 py-0.5 text-[10px] font-bold uppercase text-[color:var(--success)]">Sim</span>
+                              ) : exists === "false" ? (
+                                <span className="rounded-full bg-[color:var(--danger)]/15 px-2 py-0.5 text-[10px] font-bold uppercase text-[color:var(--danger)]">Não</span>
+                              ) : (
+                                <span className="text-[10px] text-[color:var(--slate-light)]">—</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2">
+                              <span className="font-display font-bold">{score}%</span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Auditoria textual da IA */}
+                {active?.data.aiAudit?.content?.trim() ? (
+                  <div className="mt-4">
+                    <h4 className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-[color:var(--gold-accent)]">
+                      Auditoria · {formatClassificationDate(active.data.aiAudit.date)}
+                    </h4>
+                    <div className="rounded-xl border border-[color:var(--border-card)] bg-[color:var(--surface-raised)] p-4">
+                      {formatContent(active.data.aiAudit.content)}
+                    </div>
+                  </div>
+                ) : null}
+              </section>
+            </div>
+          )}
+
           <div className="md:col-span-2">
             <section className="glass-card p-4">
               <h3 className="mb-2 font-display text-base font-bold">Salvar análise</h3>
@@ -705,6 +830,22 @@ function Field({ label, required, error, children }: { label: string; required?:
 }
 
 /* ========================================================================== */
+/* Chip de info cadastral preenchido pela IA (resultados)                    */
+/* ========================================================================== */
+
+function AiInfoChip(label: string, value: string | undefined | null) {
+  const text = (value ?? "").trim();
+  return (
+    <div className="rounded-lg border border-[color:var(--border-card)] bg-[color:var(--surface-raised)] px-2.5 py-1.5">
+      <div className="text-[9px] font-bold uppercase tracking-wider text-[color:var(--slate-light)]">{label}</div>
+      <div className={`truncate text-xs ${text ? "text-[color:var(--slate-light)]" : "text-[color:var(--slate-light)]/50 italic"}`} title={text}>
+        {text || "—"}
+      </div>
+    </div>
+  );
+}
+
+/* ========================================================================== */
 /* Modal — mesma estrutura de progresso.tsx (roll + a11y)                     */
 /* ========================================================================== */
 
@@ -774,7 +915,13 @@ function AiAuditModal({
   const runAiMut = useRunClassificationAi();
   const { notify } = useDialogs();
   const [mode, setMode] = useState<"auto" | "manual">("auto");
-  const [auto, setAuto] = useState({ businessName: "", cnpj: "", websiteUrl: "", context: "" });
+  const [auto, setAuto] = useState({
+    businessName: "",
+    cnpj: "",
+    websiteUrl: "",
+    uf: "",
+    city: "",
+  });
   const [manual, setManual] = useState<Record<string, string>>({
     gmn: "",
     instagram: "",
@@ -784,42 +931,56 @@ function AiAuditModal({
     tiktok: "",
     cnpjbiz: "",
   });
+  const [inlineError, setInlineError] = useState<string | null>(null);
+
+  const cityOptions = citiesForUf(auto.uf);
 
   const analyze = async () => {
     if (runAiMut.isPending) return;
-    if (mode === "auto" && !auto.businessName.trim()) {
-      notify({ title: "Informe o nome do negócio", tone: "danger" });
+    setInlineError(null);
+
+    // Validações específicas por modo.
+    if (mode === "auto") {
+      if (!auto.cnpj.trim()) {
+        setInlineError("CNPJ é obrigatório no modo automático.");
+        return;
+      }
+      if (!auto.uf.trim() || !auto.city.trim()) {
+        setInlineError("Selecione UF e Cidade — eles limitam a busca para evitar empresas parecidas em outra região.");
+        return;
+      }
+    } else if (!Object.values(manual).some(Boolean)) {
+      setInlineError("Informe ao menos 1 URL no modo manual.");
       return;
     }
-    if (mode === "manual" && !Object.values(manual).some(Boolean)) {
-      notify({ title: "Informe ao menos 1 URL", tone: "danger" });
-      return;
-    }
+
     try {
       const raw = await runAiMut.mutateAsync({
         mode,
         businessName: auto.businessName.trim() || undefined,
-        cnpj: auto.cnpj.trim() || undefined,
+        cnpj: auto.cnpj.replace(/\D/g, "") || undefined,
         websiteUrl: auto.websiteUrl.trim() || undefined,
-        context: auto.context.trim() || undefined,
+        uf: auto.uf.trim() || undefined,
+        city: auto.city.trim() || undefined,
+        competitorRadiusKm: 3,
         urls: Object.values(manual).filter(Boolean),
       });
       notify({ title: "Análise concluída", description: "Aplicando dados da IA no formulário.", tone: "success" });
       onOpenChange(false);
       onApply(raw);
     } catch (err) {
-      notify({
-        title: "Falha na análise com IA",
-        description: err instanceof Error ? err.message : "Erro inesperado.",
-        tone: "danger",
-      });
+      // Erro sempre visível DENTRO do modal (banner) — antes o toast podia ficar
+      // atrás do overlay. Assim o usuário sabe exatamente o que houve.
+      const msg = err instanceof Error ? err.message : "Erro inesperado na análise com IA.";
+      setInlineError(msg);
+      notify({ title: "Falha na análise com IA", description: msg, tone: "danger" });
     }
   };
 
   return (
     <Modal
       title="Classificar com IA"
-      subtitle="Busca automática (a IA pesquisa) ou manual (informe as URLs das plataformas)."
+      subtitle="Busca automática (a IA pesquisa pelo CNPJ na região) ou manual (URLs fornecidas)."
       onClose={() => onOpenChange(false)}
       wide
       footer={
@@ -829,7 +990,7 @@ function AiAuditModal({
           </button>
           <button className="btn-gold inline-flex items-center gap-2" onClick={analyze} disabled={runAiMut.isPending}>
             {runAiMut.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-            {runAiMut.isPending ? "Analisando…" : "Analisar"}
+            {runAiMut.isPending ? "Analisando (pode levar alguns segundos)…" : "Analisar"}
           </button>
         </>
       }
@@ -843,7 +1004,10 @@ function AiAuditModal({
         ).map((t) => (
           <button
             key={t.key}
-            onClick={() => setMode(t.key)}
+            onClick={() => {
+              setMode(t.key);
+              setInlineError(null);
+            }}
             aria-pressed={mode === t.key}
             className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
               mode === t.key
@@ -856,25 +1020,68 @@ function AiAuditModal({
         ))}
       </div>
 
+      {inlineError && (
+        <div className="mb-3 rounded-lg border border-[color:var(--danger)]/40 bg-[color:var(--danger)]/10 p-3 text-xs text-[color:var(--danger)]">
+          {inlineError}
+        </div>
+      )}
+
       {mode === "auto" ? (
         <div className="space-y-2.5">
-          <Field label="Nome do negócio" required>
-            <input className="input-field" placeholder="Ex.: Dra. Ana Odontologia" value={auto.businessName} onChange={(e) => setAuto({ ...auto, businessName: e.target.value })} />
+          <Field label="nome do negócio (opcional)" >
+            <input className="input-field" placeholder="Ex.: Clínica Odonto Sul — se souber, ajuda a IA" value={auto.businessName} onChange={(e) => setAuto({ ...auto, businessName: e.target.value })} />
           </Field>
-          <div className="grid grid-cols-2 gap-2.5">
-            <Field label="CNPJ">
-              <input className="input-field" inputMode="numeric" placeholder="00.000.000/0000-00" value={auto.cnpj} onChange={(e) => setAuto({ ...auto, cnpj: maskCpfCnpj(e.target.value) })} />
-            </Field>
-            <Field label="URL do site">
-              <input className="input-field" inputMode="url" placeholder="https://…" value={auto.websiteUrl} onChange={(e) => setAuto({ ...auto, websiteUrl: e.target.value })} />
-            </Field>
-          </div>
-          <Field label="Contexto (cidade / UF)">
-            <input className="input-field" placeholder="Ex.: São Paulo/SP" value={auto.context} onChange={(e) => setAuto({ ...auto, context: e.target.value })} />
+          <p className="text-[10px] text-[color:var(--slate-light)]">
+            A IA usa o <strong>CNPJ</strong> + <strong>UF</strong> + <strong>Cidade</strong> para identificar a empresa
+            exata e evitar empresas parecidas em outra região. Nome e site são apenas dicas opcionais.
+          </p>
+          <Field label="CNPJ (obrigatório)" required>
+            <input
+              className="input-field"
+              inputMode="numeric"
+              placeholder="00.000.000/0000-00"
+              value={auto.cnpj}
+              onChange={(e) => setAuto({ ...auto, cnpj: maskCpfCnpj(e.target.value) })}
+            />
+          </Field>
+          <Field label="URL do site (opcional)">
+            <input className="input-field" inputMode="url" placeholder="https://…" value={auto.websiteUrl} onChange={(e) => setAuto({ ...auto, websiteUrl: e.target.value })} />
+          </Field>
+          <Field label="UF (obrigatório)" required>
+            <select
+              className="input-field"
+              value={auto.uf}
+              onChange={(e) => setAuto({ ...auto, uf: e.target.value, city: "" })}
+            >
+              <option value="">Selecione o estado…</option>
+              {UF_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label} ({o.value})
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Cidade (obrigatório)" required>
+            <select
+              className="input-field"
+              value={auto.city}
+              onChange={(e) => setAuto({ ...auto, city: e.target.value })}
+              disabled={!auto.uf}
+            >
+              <option value="">{auto.uf ? "Selecione a cidade…" : "Selecione a UF primeiro…"}</option>
+              {cityOptions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
       ) : (
         <div className="space-y-2.5">
+          <p className="text-[10px] text-[color:var(--slate-light)]">
+            No modo manual a IA analisa SOMENTE as URLs que você informar (não pesquisa livre).
+          </p>
           {(
             [
               { key: "gmn", label: "Google Meu Negócio" },
