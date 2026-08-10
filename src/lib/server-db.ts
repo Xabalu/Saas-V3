@@ -3,6 +3,7 @@ import type { InValue } from "@libsql/client";
 import { turso } from "./turso";
 import {
   generateId,
+  safeJsonParse,
   rowToClient,
   rowToNiche,
   rowToPipelineColumn,
@@ -27,7 +28,16 @@ import {
   type RevenueType,
   type LifecycleStage,
   type PlanoVariant,
+  type ClassificationData,
+  type AiSettingsView,
 } from "./db";
+import {
+  buildClassificationPrompt,
+  createInitialClassificationData,
+  DEFAULT_NVIDIA_MODEL,
+  type RunClassificationAiInput,
+  type RawAiResult,
+} from "./classification";
 
 // ---------------------------------------------------------------------------
 // CLIENTS
@@ -597,3 +607,200 @@ export const getMonthlySnapshots = createServerFn({ method: "GET" }).handler(asy
     return [];
   }
 });
+
+// ---------------------------------------------------------------------------
+// ANÁLISE E CLASSIFICAÇÃO DE CLIENTE + IA (NVIDIA NIM)
+// ---------------------------------------------------------------------------
+const CLASSIFICATION_DDL = `CREATE TABLE IF NOT EXISTS client_classifications (
+  id         TEXT PRIMARY KEY,
+  owner_id   TEXT NOT NULL DEFAULT 'default-owner',
+  client_id  TEXT NOT NULL,
+  data       TEXT NOT NULL,
+  created_at TEXT NOT NULL
+)`;
+
+// NOTA: usamos uma tabela DEDICADA (ai_settings) para a chave NVIDIA.
+// O banco saas-v3 já possui `app_settings` com outro schema (theme,
+// privacy, operator_name, extras) usado pela configuração do app — não
+// misturamos a chave de IA com ela para não colidir.
+const AI_SETTINGS_DDL = `CREATE TABLE IF NOT EXISTS ai_settings (
+  id         TEXT PRIMARY KEY,
+  owner_id   TEXT NOT NULL DEFAULT 'default-owner',
+  key        TEXT NOT NULL,
+  value      TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (owner_id, key)
+)`;
+
+/** Configurações de IA (NVIDIA NIM) guardadas no banco: chave e modelo. */
+function readAiSettingsFromDb(): Promise<{ apiKey: string; model: string }> {
+  return (async () => {
+    try {
+      await turso.execute(AI_SETTINGS_DDL);
+    } catch {}
+    let apiKey = "";
+    let model = DEFAULT_NVIDIA_MODEL;
+    try {
+      const rs = await turso.execute({
+        sql: "SELECT key, value FROM ai_settings WHERE owner_id = 'default-owner' AND key IN ('nvidia_api_key', 'nvidia_model')",
+      });
+      for (const r of rs.rows) {
+        const row = r as unknown as Record<string, unknown>;
+        if (String(row.key) === "nvidia_api_key") apiKey = String(row.value ?? "").trim();
+        if (String(row.key) === "nvidia_model") {
+          const m = String(row.value ?? "").trim();
+          if (m) model = m;
+        }
+      }
+    } catch (err) {
+      console.error("Erro ao ler app_settings:", err);
+    }
+    return { apiKey, model };
+  })();
+}
+
+/** Só devolve hasKey + model. A chave NVIDIA NUNCA sai do servidor. */
+export const getAiSettings = createServerFn({ method: "GET" }).handler(async () => {
+  const out: AiSettingsView = { hasKey: false, model: DEFAULT_NVIDIA_MODEL };
+  try {
+    const { apiKey, model } = await readAiSettingsFromDb();
+    out.hasKey = Boolean(apiKey);
+    out.model = model;
+  } catch (err) {
+    console.error("Error in getAiSettings:", err);
+  }
+  return out;
+});
+
+/** Grava a chave e o modelo. Chave vazia = mantém a atual (nunca sobrescreve / não vaza). */
+export const saveAiSettings = createServerFn({ method: "POST" })
+  .validator((input: { apiKey: string; model: string }) => input)
+  .handler(async ({ data: { apiKey, model } }) => {
+    try {
+      await turso.execute(AI_SETTINGS_DDL);
+    } catch {}
+    const now = new Date().toISOString();
+    const upsert = async (key: string, value: string) => {
+      const existing = await turso.execute({
+        sql: "SELECT id FROM ai_settings WHERE owner_id = 'default-owner' AND key = ?",
+        args: [key],
+      });
+      if (existing.rows.length > 0) {
+        await turso.execute({
+          sql: "UPDATE ai_settings SET value = ?, updated_at = ? WHERE owner_id = 'default-owner' AND key = ?",
+          args: [value, now, key],
+        });
+      } else {
+        await turso.execute({
+          sql: `INSERT INTO ai_settings (id, owner_id, key, value, created_at, updated_at)
+                VALUES (?, 'default-owner', ?, ?, ?, ?)`,
+          args: [generateId(), key, value, now, now],
+        });
+      }
+    };
+    if (String(apiKey ?? "").trim()) await upsert("nvidia_api_key", String(apiKey).trim());
+    await upsert("nvidia_model", String(model ?? "").trim() || DEFAULT_NVIDIA_MODEL);
+    return { saved: true };
+  });
+
+/** Todos os snapshots de classificação de um cliente, do mais recente pro mais antigo. */
+export const getClassificationsByClient = createServerFn({ method: "GET" })
+  .validator((clientId: string) => clientId)
+  .handler(async ({ data: clientId }) => {
+    try {
+      await turso.execute(CLASSIFICATION_DDL);
+    } catch {}
+    try {
+      const rs = await turso.execute({
+        sql: "SELECT * FROM client_classifications WHERE owner_id = 'default-owner' AND client_id = ? ORDER BY created_at DESC",
+        args: [clientId],
+      });
+      return rs.rows.map((r) => {
+        const row = r as unknown as Record<string, unknown>;
+        return {
+          id: String(row.id),
+          clientId: String(row.client_id),
+          data: safeJsonParse<ClassificationData>(row.data, createInitialClassificationData()),
+          createdAt: new Date(String(row.created_at)).getTime(),
+        };
+      });
+    } catch (err) {
+      console.error("Error in getClassificationsByClient:", err);
+      return [];
+    }
+  });
+
+/** Grava um snapshot da análise (data já deve vir com scores recomputados). */
+export const saveClassificationSnapshot = createServerFn({ method: "POST" })
+  .validator((input: { clientId: string; data: ClassificationData }) => input)
+  .handler(async ({ data: { clientId, data } }) => {
+    try {
+      await turso.execute(CLASSIFICATION_DDL);
+    } catch {}
+    const id = generateId();
+    const now = new Date().toISOString();
+    await turso.execute({
+      sql: `INSERT INTO client_classifications (id, owner_id, client_id, data, created_at)
+            VALUES (?, 'default-owner', ?, ?, ?)`,
+      args: [id, clientId, JSON.stringify(data), now],
+    });
+    return id;
+  });
+
+export interface RunAiResult extends RawAiResult {}
+
+/** Chama o NVIDIA NIM em modo "auto" (a IA pesquisa) ou "manual" (URLs fornecidas). */
+export const runClassificationAi = createServerFn({ method: "POST" })
+  .validator((input: RunClassificationAiInput) => input)
+  .handler(async ({ data: input }) => {
+    const { apiKey, model } = await readAiSettingsFromDb();
+    if (!apiKey) {
+      throw new Error("Chave NVIDIA NIM não configurada. Vá em Configurações → IA / Classificação.");
+    }
+
+    const res = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        // A chave fica só no header; NUNCA é logada, ecoada em erro ou devolvida ao cliente.
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        max_tokens: 4000,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content:
+              "Você é um Analista BI Sênior. Responda APENAS com JSON válido, sem markdown, sem crases. " +
+              "Use strings vazias para campos desconhecidos e a escala 0|2|3 para scores.",
+          },
+          { role: "user", content: buildClassificationPrompt(input) },
+        ],
+      }),
+    });
+
+    if (!res.ok) {
+      const status = res.status;
+      throw new Error(`NVIDIA NIM retornou HTTP ${status}. Verifique a chave em Configurações.`);
+    }
+
+    const payload = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const content = payload.choices?.[0]?.message?.content ?? "";
+    const cleaned = content
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/```\s*$/i, "")
+      .trim();
+    let parsed: RawAiResult;
+    try {
+      parsed = JSON.parse(cleaned) as RawAiResult;
+    } catch {
+      throw new Error("A IA não retornou JSON válido. Tente novamente.");
+    }
+    return parsed;
+  });

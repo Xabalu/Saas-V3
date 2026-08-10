@@ -1,0 +1,919 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  Check,
+  Link2,
+  Loader2,
+  Plus,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
+import { createPortal } from "react-dom";
+import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer } from "recharts";
+
+import {
+  type Client,
+  type PlatformKey,
+  type PlatformExists,
+  type PlatformData,
+  type QuestionAnswer,
+  type ClassificationData,
+} from "@/lib/db";
+import {
+  useNiches,
+  useCreateClient,
+  useCreateNiche,
+  useSaveClassification,
+  useRunClassificationAi,
+  useAiSettings,
+} from "@/hooks/use-turso";
+import { useDialogs } from "@/components/app-dialogs";
+import { useOperatorStore } from "@/lib/stores/operator-store";
+import { slugify } from "@/lib/niche-markdown";
+import {
+  PLATFORM_KEYS,
+  PLATFORM_LABELS,
+  PLATFORM_QUESTIONS,
+  calcPlatformScore,
+  calcGlobalScore,
+  createInitialClassificationData,
+  recomputeScores,
+  normalizeAiResult,
+  formatClassificationDate,
+  type RawAiResult,
+} from "@/lib/classification";
+import { formatContent } from "@/lib/classification-markdown";
+import { maskCpfCnpj, maskWhatsapp } from "@/lib/utils/mask";
+
+export const Route = createFileRoute("/classificacao")({
+  head: () => ({
+    meta: [
+      { title: "Análise e Classificação de Cliente — SaaS Método V3" },
+      { name: "description", content: "Auditoria de presença digital em 7 plataformas, comparativo e recomendação." },
+    ],
+  }),
+  component: ClassificationPage,
+});
+
+/* ========================================================================== */
+/* Tipos e constantes locais                                                   */
+/* ========================================================================== */
+
+type Target = { id: string; label: string; data: ClassificationData };
+const TARGET_COLORS = ["var(--gold-accent)", "#8b5cf6", "#22d3ee", "#fb923c"];
+
+const PLATFORM_ORDER: PlatformKey[] = PLATFORM_KEYS;
+
+const EXISTS_OPTIONS: { value: PlatformExists; label: string }[] = [
+  { value: "true", label: "Sim" },
+  { value: "false", label: "Não" },
+];
+
+/* ========================================================================== */
+/* Componente principal                                                        */
+/* ========================================================================== */
+
+function ClassificationPage() {
+  const { data: niches = [] } = useNiches();
+  const createNicheMut = useCreateNiche();
+  const createClientMut = useCreateClient();
+  const saveClassificationMut = useSaveClassification();
+  const runAiMut = useRunClassificationAi();
+  const aiSettings = useAiSettings();
+  const { notify } = useDialogs();
+  const operator = useOperatorStore((s) => s.operator);
+
+  // Encaminhar para /progresso (botão Voltar) — só client-side, sem Link.
+  const goBack = () => window.history.back();
+
+  const [targets, setTargets] = useState<Target[]>([
+    { id: "t0", label: "Cliente Principal", data: createInitialClassificationData() },
+  ]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [platformTab, setPlatformTab] = useState<PlatformKey>("gmn");
+  const [tab, setTab] = useState<"plataformas" | "ia" | "resultados">("plataformas");
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [successOpen, setSuccessOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const active = targets[activeIndex];
+
+  const updateActive = (patch: Partial<ClassificationData> | ((d: ClassificationData) => ClassificationData)) => {
+    setTargets((prev) =>
+      prev.map((t, i) =>
+        i === activeIndex ? { ...t, data: typeof patch === "function" ? patch(t.data) : { ...t.data, ...patch } } : t
+      )
+    );
+  };
+
+  const setExists = (k: PlatformKey, v: PlatformExists) => {
+    updateActive((d) => ({
+      ...d,
+      platforms: { ...d.platforms, [k]: { ...d.platforms[k], exists: v } },
+    }));
+  };
+
+  const setAnswer = (k: PlatformKey, qid: string, score: QuestionAnswer["score"]) => {
+    updateActive((d) => ({
+      ...d,
+      platforms: {
+        ...d.platforms,
+        [k]: { ...d.platforms[k], answers: { ...d.platforms[k].answers, [qid]: { score } } },
+      },
+    }));
+  };
+
+  const addCompetitor = () => {
+    if (targets.length >= 4) {
+      notify({ title: "Limite de concorrentes", description: "O comparativo suporta até 3 concorrentes.", tone: "info" });
+      return;
+    }
+    setTargets((prev) => [
+      ...prev,
+      { id: `t${prev.length}`, label: `Concorrente ${prev.length}`, data: createInitialClassificationData() },
+    ]);
+  };
+
+  const removeCompetitor = (idx: number) => {
+    if (idx === 0) return;
+    setTargets((prev) => prev.filter((_, i) => i !== idx));
+    setActiveIndex((prevIdx) => (prevIdx >= idx ? Math.max(0, prevIdx - 1) : prevIdx));
+  };
+
+  const onApplyAi = (raw: RawAiResult) => {
+    updateActive((d) => normalizeAiResult(d, raw));
+    setTab("resultados");
+  };
+
+  const save = async () => {
+    if (saving) return; // B7 guard
+    const main = targets[0];
+    if (!main) return;
+    const name = (main.data.clientInfo.establishmentName || "").trim();
+    if (!name) {
+      setErrors({ establishmentName: "Nome do estabelecimento é obrigatório." });
+      notify({ title: "Campos obrigatórios", description: "Preencha o nome do estabelecimento.", tone: "danger" });
+      return;
+    }
+    setErrors({});
+
+    setSaving(true);
+    const now = Date.now();
+    const d = recomputeScores(main.data);
+
+    // B6: nicho vindo da IA que não está na lista → cria via useCreateNiche.
+    let nicheId = d.clientInfo.nicheId;
+    if (!nicheId && d.clientInfo.niche?.trim()) {
+      const found = niches.find(
+        (n) => n.name.trim().toLowerCase() === d.clientInfo.niche!.trim().toLowerCase()
+      );
+      if (found) nicheId = String(found.id);
+      else if (!createNicheMut.isPending) {
+        try {
+          const newNicheId = await createNicheMut.mutateAsync({
+            name: d.clientInfo.niche.trim(),
+            slug: slugify(d.clientInfo.niche),
+            questions: [],
+            createdAt: now,
+          });
+          nicheId = newNicheId;
+        } catch (err) {
+          console.error("Erro ao criar nicho:", err);
+        }
+      }
+    }
+
+    const client: Omit<Client, "id"> = {
+      name,
+      company: d.clientInfo.company?.trim() || undefined,
+      whatsapp: d.clientInfo.whatsapp || d.clientInfo.telefone || undefined,
+      email: d.clientInfo.email?.trim() || undefined,
+      cpfCnpj: d.clientInfo.cnpj || undefined,
+      city: d.clientInfo.city?.trim() || undefined,
+      uf: d.clientInfo.uf?.trim().toUpperCase() || undefined,
+      nicheId,
+      responsible: operator,
+      stage: "lead", // coluna QUALIFICAÇÃO
+      order: now,
+      history: [
+        {
+          at: now,
+          operator,
+          action: `Análise e classificação criada (score global ${d.scores.total}%)`,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    try {
+      const clientId = await createClientMut.mutateAsync(client);
+      await saveClassificationMut.mutateAsync({ clientId, data: d });
+      notify({
+        title: "Análise salva",
+        description: `Lead "${client.name}" criado na coluna QUALIFICAÇÃO.`,
+        tone: "success",
+      });
+      setSuccessOpen(true);
+    } catch (err) {
+      console.error(err);
+      notify({ title: "Erro ao salvar", description: "Falha ao gravar o lead. Tente novamente.", tone: "danger" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const global = useMemo(() => calcGlobalScore(active?.data.platforms ?? {}), [active]);
+  const recommendations = useMemo(() => buildRecommendations(active?.data), [active]);
+
+  return (
+    <div className="mx-auto max-w-6xl p-4 md:p-6">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold md:text-3xl">Análise e Classificação de Cliente</h1>
+          <p className="mt-1 text-sm text-[color:var(--slate-light)]">
+            Audite a presença digital em 7 plataformas e crie um lead na coluna Qualificação.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button className="btn-ghost inline-flex items-center gap-2" onClick={goBack}>
+            <ArrowLeft className="size-4" /> Voltar
+          </button>
+          <button
+            className="btn-gold inline-flex items-center gap-2"
+            onClick={() => {
+              if (!aiSettings.data?.hasKey) {
+                notify({
+                  title: "Chave NVIDIA não configurada",
+                  description: "Vá em Configurações → IA / Classificação para adicionar a chave.",
+                  tone: "danger",
+                });
+                return;
+              }
+              setAiModalOpen(true);
+            }}
+          >
+            <Sparkles className="size-4" /> Classificar com IA
+          </button>
+        </div>
+      </header>
+
+      {/* Alternar alvo */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {targets.map((t, i) => (
+          <button
+            key={t.id}
+            onClick={() => setActiveIndex(i)}
+            aria-pressed={i === activeIndex}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+              i === activeIndex
+                ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/10 text-[color:var(--gold-accent)]"
+                : "border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:border-[color:var(--border-glass)]"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+        <button
+          className="btn-ghost inline-flex items-center gap-1.5 text-xs"
+          onClick={addCompetitor}
+        >
+          <Plus className="size-3.5" /> Concorrente
+        </button>
+      </div>
+
+      {/* Abas principais */}
+      <div className="mb-4 flex flex-wrap gap-1 border-b border-[color:var(--border-card)]">
+        {(
+          [
+            { key: "plataformas", label: "Plataformas" },
+            { key: "ia", label: "Auditoria de IA" },
+            { key: "resultados", label: "Resultados" },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.key}
+            onClick={() => setTab(t.key)}
+            className={`-mb-px rounded-t-lg px-4 py-2 text-sm font-semibold transition ${
+              tab === t.key
+                ? "border border-b-0 border-[color:var(--border-card)] bg-[color:var(--surface-raised)] text-[color:var(--gold-accent)]"
+                : "border border-transparent text-[color:var(--slate-light)] hover:text-[color:var(--gold-accent)]"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "plataformas" && (
+        <div className="grid gap-4 md:grid-cols-[220px_1fr]">
+          {/* Coluna esquerda: cadastro */}
+          <section className="glass-card h-fit p-4">
+            <h3 className="mb-3 font-display text-[10px] font-bold uppercase tracking-[0.18em] text-[color:var(--gold-accent)]">
+              Identificação
+            </h3>
+            <div className="space-y-2.5">
+              <Field label="Nome do estabelecimento" required error={errors.establishmentName}>
+                <input
+                  className="input-field"
+                  placeholder="Ex.: Dra. Ana Odontologia"
+                  value={active?.data.clientInfo.establishmentName ?? ""}
+                  onChange={(e) =>
+                    updateActive((d) => ({
+                      ...d,
+                      clientInfo: { ...d.clientInfo, establishmentName: e.target.value },
+                    }))
+                  }
+                />
+              </Field>
+              <Field label="Empresa">
+                <input
+                  className="input-field"
+                  placeholder="Razão social"
+                  value={active?.data.clientInfo.company ?? ""}
+                  onChange={(e) =>
+                    updateActive((d) => ({
+                      ...d,
+                      clientInfo: { ...d.clientInfo, company: e.target.value },
+                    }))
+                  }
+                />
+              </Field>
+              <Field label="WhatsApp">
+                <input
+                  className="input-field"
+                  placeholder="(11) 99999-9999"
+                  inputMode="tel"
+                  value={active?.data.clientInfo.whatsapp ?? ""}
+                  onChange={(e) =>
+                    updateActive((d) => ({
+                      ...d,
+                      clientInfo: { ...d.clientInfo, whatsapp: maskWhatsapp(e.target.value) },
+                    }))
+                  }
+                />
+              </Field>
+              <Field label="E-mail">
+                <input
+                  className="input-field"
+                  placeholder="contato@dominio.com"
+                  inputMode="email"
+                  value={active?.data.clientInfo.email ?? ""}
+                  onChange={(e) =>
+                    updateActive((d) => ({
+                      ...d,
+                      clientInfo: { ...d.clientInfo, email: e.target.value },
+                    }))
+                  }
+                />
+              </Field>
+              <Field label="CPF / CNPJ">
+                <input
+                  className="input-field"
+                  placeholder="00.000.000/0000-00"
+                  inputMode="numeric"
+                  value={active?.data.clientInfo.cnpj ?? ""}
+                  onChange={(e) =>
+                    updateActive((d) => ({
+                      ...d,
+                      clientInfo: { ...d.clientInfo, cnpj: maskCpfCnpj(e.target.value) },
+                    }))
+                  }
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label="Cidade">
+                  <input
+                    className="input-field"
+                    placeholder="Cidade"
+                    value={active?.data.clientInfo.city ?? ""}
+                    onChange={(e) =>
+                      updateActive((d) => ({
+                        ...d,
+                        clientInfo: { ...d.clientInfo, city: e.target.value },
+                      }))
+                    }
+                  />
+                </Field>
+                <Field label="UF">
+                  <input
+                    className="input-field"
+                    maxLength={2}
+                    placeholder="UF"
+                    value={active?.data.clientInfo.uf ?? ""}
+                    onChange={(e) =>
+                      updateActive((d) => ({
+                        ...d,
+                        clientInfo: { ...d.clientInfo, uf: e.target.value.toUpperCase() },
+                      }))
+                    }
+                  />
+                </Field>
+              </div>
+              <Field label="Nicho">
+                <select
+                  className="input-field"
+                  value={active?.data.clientInfo.nicheId ?? ""}
+                  onChange={(e) =>
+                    updateActive((d) => ({
+                      ...d,
+                      clientInfo: { ...d.clientInfo, nicheId: e.target.value || undefined },
+                    }))
+                  }
+                >
+                  <option value="">Selecione o nicho…</option>
+                  {niches.map((n) => (
+                    <option key={String(n.id)} value={String(n.id)}>
+                      {n.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </section>
+
+          {/* Coluna direita: 7 abas de plataformas */}
+          <div>
+            <div className="mb-3 flex flex-wrap gap-1">
+              {PLATFORM_ORDER.map((k) => (
+                <button
+                  key={k}
+                  onClick={() => setPlatformTab(k)}
+                  aria-pressed={platformTab === k}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                    platformTab === k
+                      ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/10 text-[color:var(--gold-accent)]"
+                      : "border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:border-[color:var(--border-glass)]"
+                  }`}
+                >
+                  {PLATFORM_LABELS[k]}
+                </button>
+              ))}
+            </div>
+
+            <section className="glass-card p-4">
+              <h3 className="mb-3 font-display text-base font-bold">{PLATFORM_LABELS[platformTab]}</h3>
+              <div className="mb-4">
+                <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">
+                  Possui presença?
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {EXISTS_OPTIONS.map((o) => (
+                    <button
+                      key={o.value}
+                      onClick={() => setExists(platformTab, o.value)}
+                      aria-pressed={(active?.data.platforms[platformTab]?.exists ?? "") === o.value}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                        (active?.data.platforms[platformTab]?.exists ?? "") === o.value
+                          ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/10 text-[color:var(--gold-accent)]"
+                          : "border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:border-[color:var(--border-glass)]"
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                  {(active?.data.platforms[platformTab]?.exists ?? "") === "" && (
+                    <span className="self-center text-[10px] text-[color:var(--slate-light)]">
+                      Selecione para responder as perguntas
+                    </span>
+                  )}
+                </div>
+              </div>
+              {active?.data.platforms[platformTab]?.exists === "true" && (
+                <div className="space-y-2">
+                  {PLATFORM_QUESTIONS[platformTab].map((q) => {
+                    const cur = active.data.platforms[platformTab].answers?.[q.id];
+                    return (
+                      <div key={q.id} className="flex items-start justify-between gap-3 rounded-lg border border-[color:var(--border-card)] p-2.5">
+                        <div className="min-w-0 text-sm">{q.title}</div>
+                        <div className="flex shrink-0 gap-1">
+                          {(
+                            [
+                              { v: 3 as const, label: "Sim" },
+                              { v: 2 as const, label: "Parcial" },
+                              { v: 0 as const, label: "Não" },
+                            ]
+                          ).map((opt) => (
+                            <button
+                              key={opt.v}
+                              onClick={() => setAnswer(platformTab, q.id, opt.v)}
+                              aria-pressed={cur?.score === opt.v}
+                              className={`rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition ${
+                                cur?.score === opt.v
+                                  ? "bg-[color:var(--gold-accent)] text-[color:var(--navy-deep)]"
+                                  : "bg-[color:var(--surface-raised)] text-[color:var(--slate-light)] hover:text-[color:var(--gold-accent)]"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
+
+      {tab === "ia" && (
+        <section className="glass-card p-4">
+          <h3 className="mb-2 font-display text-base font-bold">Auditoria de IA</h3>
+          {active?.data.aiAudit?.content ? (
+            <>
+              <p className="mb-3 text-[11px] text-[color:var(--slate-light)]">
+                Auditoria gerada em {formatClassificationDate(active.data.aiAudit.date)}.
+              </p>
+              <div className="rounded-xl border border-[color:var(--border-card)] bg-[color:var(--surface-raised)] p-4">
+                {formatContent(active.data.aiAudit.content)}
+              </div>
+            </>
+          ) : (
+            <div className="rounded-xl border border-dashed border-[color:var(--border-card)] p-6 text-center">
+              <Sparkles className="mx-auto size-6 text-[color:var(--slate-light)]" />
+              <p className="mt-2 text-sm text-[color:var(--slate-light)]">
+                Nenhuma auditoria de IA para este {active.label.toLowerCase()}.
+              </p>
+              <button className="btn-gold mt-3 inline-flex items-center gap-2" onClick={() => setAiModalOpen(true)}>
+                <Sparkles className="size-4" /> Classificar com IA
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === "resultados" && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <section className="glass-card p-4">
+            <h3 className="mb-3 font-display text-base font-bold">Pontuação</h3>
+            <div className="mb-3 flex items-end gap-2">
+              <span className="font-display text-4xl font-bold text-[color:var(--gold-accent)]">
+                {global}%
+              </span>
+              <span className="mb-1 text-xs text-[color:var(--slate-light)]">score global</span>
+            </div>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <RadarChart data={radarData(targets)} outerRadius="70%">
+                  <PolarGrid />
+                  <PolarAngleAxis dataKey="platform" tick={{ fill: "var(--slate-light)", fontSize: 10 }} />
+                  <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
+                  {targets.map((t, i) => (
+                    <Radar
+                      key={t.id}
+                      name={t.label}
+                      dataKey={t.id}
+                      stroke={TARGET_COLORS[i % TARGET_COLORS.length]}
+                      fill={TARGET_COLORS[i % TARGET_COLORS.length]}
+                      fillOpacity={0.15}
+                      strokeWidth={1.5}
+                    />
+                  ))}
+                </RadarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+
+          <section className="glass-card p-4">
+            <h3 className="mb-3 font-display text-base font-bold">Recomendações</h3>
+            {recommendations.length === 0 ? (
+              <p className="text-xs text-[color:var(--slate-light)]">
+                Nenhuma recomendação crítica. Marque as plataformas com presença para ver sugestões de melhoria.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {recommendations.map((r) => (
+                  <li key={r.platform} className="rounded-lg border border-[color:var(--border-card)] p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold">{r.title}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          r.severity === "Alta"
+                            ? "bg-[color:var(--danger)]/15 text-[color:var(--danger)]"
+                            : "bg-[color:var(--info)]/15 text-[color:var(--info)]"
+                        }`}
+                      >
+                        {r.severity}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs leading-snug text-[color:var(--slate-light)]">{r.desc}</p>
+                    <div className="mt-1.5 text-[10px] uppercase tracking-wider text-[color:var(--slate-light)]">
+                      Score {r.score}% · meta {r.min}%
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <div className="md:col-span-2">
+            <section className="glass-card p-4">
+              <h3 className="mb-2 font-display text-base font-bold">Salvar análise</h3>
+              <p className="mb-3 text-xs text-[color:var(--slate-light)]">
+                Gera um novo lead na coluna <strong>Qualificação</strong> do Kanban com o resultado desta análise.
+              </p>
+              <button className="btn-gold inline-flex items-center gap-2" onClick={save} disabled={saving}>
+                {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+                {saving ? "Salvando…" : "Salvar análise como lead"}
+              </button>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {aiModalOpen && (
+        <AiAuditModal
+          open={aiModalOpen}
+          onOpenChange={setAiModalOpen}
+          onApply={onApplyAi}
+        />
+      )}
+
+      {successOpen && (
+        <SuccessModal
+          onClose={() => setSuccessOpen(false)}
+          onBackToList={() => {
+            setSuccessOpen(false);
+            window.location.href = "/progresso";
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ========================================================================== */
+/* Radar data                                                                 */
+/* ========================================================================== */
+
+function radarData(targets: Target[]) {
+  return PLATFORM_KEYS.map((k) => {
+    const row: Record<string, number | string> = { platform: PLATFORM_LABELS[k] };
+    targets.forEach((t) => {
+      row[t.id] = calcPlatformScore(t.data.platforms[k], PLATFORM_QUESTIONS[k]);
+    });
+    return row;
+  });
+}
+
+/* ========================================================================== */
+/* Recomendações                                                              */
+/* ========================================================================== */
+
+const THRESHOLDS: Partial<
+  Record<PlatformKey, { min: number; title: string; desc: string }>
+> = {
+  gmn: { min: 60, title: "Otimizar Google Meu Negócio", desc: "Ficha NAP, fotos e avaliações abaixo do ideal." },
+  instagram: { min: 50, title: "Estruturar Instagram", desc: "Bio, feed e Reels precisam de atenção." },
+  facebook: { min: 50, title: "Reativar Facebook", desc: "Página com pouca atualização e engajamento." },
+  site: { min: 60, title: "Melhorar o site", desc: "Responsividade/SEO/conversão abaixo do ideal." },
+  waze: { min: 60, title: "Corrigir presença no Waze", desc: "Pin/endereço/nome inconsistente." },
+  linkedin: { min: 40, title: "Estruturar LinkedIn", desc: "Página corporativa ausente ou fraca." },
+  tiktok: { min: 40, title: "Estruturar TikTok", desc: "Perfil sem identidade ou conteúdo." },
+};
+
+function buildRecommendations(data: ClassificationData | undefined) {
+  if (!data) return [];
+  return PLATFORM_KEYS.map((k) => {
+    const t = THRESHOLDS[k];
+    const score = calcPlatformScore(data.platforms[k], PLATFORM_QUESTIONS[k]);
+    if (!t || data.platforms[k]?.exists !== "true" || score >= t.min) return null;
+    return { ...t, platform: k, score, severity: score < 35 ? ("Alta" as const) : ("Média" as const) };
+  }).filter(Boolean) as { platform: PlatformKey; min: number; title: string; desc: string; score: number; severity: "Alta" | "Média" }[];
+}
+
+/* ========================================================================== */
+/* Field helpers locais (mesmo padrão de progresso.tsx)                       */
+/* ========================================================================== */
+
+function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">
+        <span>{label}</span>
+        {required && <span className="text-[color:var(--gold-accent)]">*</span>}
+      </label>
+      {children}
+      {error && <p className="mt-1 text-[11px] text-[color:var(--danger)]">{error}</p>}
+    </div>
+  );
+}
+
+/* ========================================================================== */
+/* Modal — mesma estrutura de progresso.tsx (roll + a11y)                     */
+/* ========================================================================== */
+
+function Modal({
+  title,
+  subtitle,
+  onClose,
+  children,
+  footer,
+  wide,
+}: {
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+  wide?: boolean;
+}) {
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[90] grid min-h-dvh place-items-center overflow-y-auto bg-[color:var(--modal-backdrop)] p-3 backdrop-blur-sm sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`glass-card animate-scale-in my-auto flex w-full ${
+          wide ? "max-w-3xl" : "max-w-md"
+        } max-h-[calc(100dvh-2rem)] flex-col overflow-hidden shadow-2xl`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 border-b border-[color:var(--border-card)] px-4 py-3 sm:px-6 sm:py-4">
+          <div className="min-w-0">
+            <h2 className="font-display text-lg font-bold">{title}</h2>
+            {subtitle && <p className="mt-1 text-xs text-[color:var(--slate-light)]">{subtitle}</p>}
+          </div>
+          <button className="rounded-lg p-1 text-[color:var(--slate-light)] transition hover:bg-[color:var(--surface-raised)] hover:text-[color:var(--gold-accent)]" onClick={onClose} aria-label="Fechar">
+            <X className="size-4" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">{children}</div>
+        {footer && (
+          <div className="flex items-center justify-end gap-2 border-t border-[color:var(--border-card)] px-4 py-3 sm:px-6">
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+/* ========================================================================== */
+/* Modal de IA (auto/manual)                                                  */
+/* ========================================================================== */
+
+function AiAuditModal({
+  open,
+  onOpenChange,
+  onApply,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onApply: (raw: RawAiResult) => void;
+}) {
+  const runAiMut = useRunClassificationAi();
+  const { notify } = useDialogs();
+  const [mode, setMode] = useState<"auto" | "manual">("auto");
+  const [auto, setAuto] = useState({ businessName: "", cnpj: "", websiteUrl: "", context: "" });
+  const [manual, setManual] = useState<Record<string, string>>({
+    gmn: "",
+    instagram: "",
+    facebook: "",
+    site: "",
+    linkedin: "",
+    tiktok: "",
+    cnpjbiz: "",
+  });
+
+  const analyze = async () => {
+    if (runAiMut.isPending) return;
+    if (mode === "auto" && !auto.businessName.trim()) {
+      notify({ title: "Informe o nome do negócio", tone: "danger" });
+      return;
+    }
+    if (mode === "manual" && !Object.values(manual).some(Boolean)) {
+      notify({ title: "Informe ao menos 1 URL", tone: "danger" });
+      return;
+    }
+    try {
+      const raw = await runAiMut.mutateAsync({
+        mode,
+        businessName: auto.businessName.trim() || undefined,
+        cnpj: auto.cnpj.trim() || undefined,
+        websiteUrl: auto.websiteUrl.trim() || undefined,
+        context: auto.context.trim() || undefined,
+        urls: Object.values(manual).filter(Boolean),
+      });
+      notify({ title: "Análise concluída", description: "Aplicando dados da IA no formulário.", tone: "success" });
+      onOpenChange(false);
+      onApply(raw);
+    } catch (err) {
+      notify({
+        title: "Falha na análise com IA",
+        description: err instanceof Error ? err.message : "Erro inesperado.",
+        tone: "danger",
+      });
+    }
+  };
+
+  return (
+    <Modal
+      title="Classificar com IA"
+      subtitle="Busca automática (a IA pesquisa) ou manual (informe as URLs das plataformas)."
+      onClose={() => onOpenChange(false)}
+      wide
+      footer={
+        <>
+          <button className="btn-ghost" onClick={() => onOpenChange(false)} disabled={runAiMut.isPending}>
+            Cancelar
+          </button>
+          <button className="btn-gold inline-flex items-center gap-2" onClick={analyze} disabled={runAiMut.isPending}>
+            {runAiMut.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+            {runAiMut.isPending ? "Analisando…" : "Analisar"}
+          </button>
+        </>
+      }
+    >
+      <div className="mb-3 flex flex-wrap gap-1">
+        {(
+          [
+            { key: "auto", label: "Busca Automática" },
+            { key: "manual", label: "Busca Manual Guiada" },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.key}
+            onClick={() => setMode(t.key)}
+            aria-pressed={mode === t.key}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+              mode === t.key
+                ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/10 text-[color:var(--gold-accent)]"
+                : "border-[color:var(--border-card)] text-[color:var(--slate-light)] hover:border-[color:var(--border-glass)]"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {mode === "auto" ? (
+        <div className="space-y-2.5">
+          <Field label="Nome do negócio" required>
+            <input className="input-field" placeholder="Ex.: Dra. Ana Odontologia" value={auto.businessName} onChange={(e) => setAuto({ ...auto, businessName: e.target.value })} />
+          </Field>
+          <div className="grid grid-cols-2 gap-2.5">
+            <Field label="CNPJ">
+              <input className="input-field" inputMode="numeric" placeholder="00.000.000/0000-00" value={auto.cnpj} onChange={(e) => setAuto({ ...auto, cnpj: maskCpfCnpj(e.target.value) })} />
+            </Field>
+            <Field label="URL do site">
+              <input className="input-field" inputMode="url" placeholder="https://…" value={auto.websiteUrl} onChange={(e) => setAuto({ ...auto, websiteUrl: e.target.value })} />
+            </Field>
+          </div>
+          <Field label="Contexto (cidade / UF)">
+            <input className="input-field" placeholder="Ex.: São Paulo/SP" value={auto.context} onChange={(e) => setAuto({ ...auto, context: e.target.value })} />
+          </Field>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {(
+            [
+              { key: "gmn", label: "Google Meu Negócio" },
+              { key: "instagram", label: "Instagram" },
+              { key: "facebook", label: "Facebook" },
+              { key: "site", label: "Site" },
+              { key: "linkedin", label: "LinkedIn" },
+              { key: "tiktok", label: "TikTok" },
+              { key: "cnpjbiz", label: "CNPJ.biz" },
+            ] as const
+          ).map((f) => (
+            <Field key={f.key} label={f.label}>
+              <input className="input-field" inputMode="url" placeholder="https://…" value={manual[f.key]} onChange={(e) => setManual({ ...manual, [f.key]: e.target.value })} />
+            </Field>
+          ))}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/* ========================================================================== */
+/* Modal de sucesso                                                           */
+/* ========================================================================== */
+
+function SuccessModal({ onClose, onBackToList }: { onClose: () => void; onBackToList: () => void }) {
+  return (
+    <Modal title="Análise salva com sucesso" subtitle="O lead foi criado na coluna Qualificação do Kanban." onClose={onClose}>
+      <div className="flex items-center justify-center py-6">
+        <span className="grid size-14 place-items-center rounded-full bg-[color:var(--success)]/15 text-[color:var(--success)]">
+          <Check className="size-7" />
+        </span>
+      </div>
+      <div className="flex items-center justify-end gap-2">
+        <button className="btn-ghost" onClick={onClose}>Fechar</button>
+        <button className="btn-gold inline-flex items-center gap-2" onClick={onBackToList}>
+          <ArrowLeft className="size-4" /> Voltar para a lista
+        </button>
+      </div>
+    </Modal>
+  );
+}

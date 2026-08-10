@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApresentarRouteImport } from './routes/apresentar'
+import { Route as ClassificacaoRouteImport } from './routes/classificacao'
 import { Route as ClientesRouteImport } from './routes/clientes'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as DashboardRouteImport } from './routes/dashboard'
@@ -30,6 +31,11 @@ const IndexRoute = IndexRouteImport.update({
 const ApresentarRoute = ApresentarRouteImport.update({
   id: '/apresentar',
   path: '/apresentar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClassificacaoRoute = ClassificacaoRouteImport.update({
+  id: '/classificacao',
+  path: '/classificacao',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ClientesRoute = ClientesRouteImport.update({
@@ -86,6 +92,7 @@ const ApresentacaoNotasRoute = ApresentacaoNotasRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/apresentar': typeof ApresentarRoute
+  '/classificacao': typeof ClassificacaoRoute
   '/clientes': typeof ClientesRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/dashboard': typeof DashboardRoute
@@ -100,6 +107,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/apresentar': typeof ApresentarRoute
+  '/classificacao': typeof ClassificacaoRoute
   '/clientes': typeof ClientesRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/dashboard': typeof DashboardRoute
@@ -115,6 +123,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/apresentar': typeof ApresentarRoute
+  '/classificacao': typeof ClassificacaoRoute
   '/clientes': typeof ClientesRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/dashboard': typeof DashboardRoute
@@ -131,6 +140,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/apresentar'
+    | '/classificacao'
     | '/clientes'
     | '/configuracoes'
     | '/dashboard'
@@ -145,6 +155,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/apresentar'
+    | '/classificacao'
     | '/clientes'
     | '/configuracoes'
     | '/dashboard'
@@ -159,6 +170,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/apresentar'
+    | '/classificacao'
     | '/clientes'
     | '/configuracoes'
     | '/dashboard'
@@ -174,6 +186,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApresentarRoute: typeof ApresentarRoute
+  ClassificacaoRoute: typeof ClassificacaoRoute
   ClientesRoute: typeof ClientesRoute
   ConfiguracoesRoute: typeof ConfiguracoesRoute
   DashboardRoute: typeof DashboardRoute
@@ -200,6 +213,13 @@ declare module '@tanstack/react-router' {
       path: '/apresentar'
       fullPath: '/apresentar'
       preLoaderRoute: typeof ApresentarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/classificacao': {
+      id: '/classificacao'
+      path: '/classificacao'
+      fullPath: '/classificacao'
+      preLoaderRoute: typeof ClassificacaoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/clientes': {
@@ -278,6 +298,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApresentarRoute: ApresentarRoute,
+  ClassificacaoRoute: ClassificacaoRoute,
   ClientesRoute: ClientesRoute,
   ConfiguracoesRoute: ConfiguracoesRoute,
   DashboardRoute: DashboardRoute,

@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -14,7 +14,7 @@ import {
 } from "@dnd-kit/core";
 import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight, Users, Edit3, Calendar } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Play, FileSpreadsheet, Trash2, Plus, Settings, X, MessageCircle, Repeat, Zap, ArrowUpRight, CheckCircle2, Clock, MoveRight, Users, Edit3, Calendar, ClipboardList } from "lucide-react";
 
 import { DEFAULT_COLUMNS, type Client, type StageKey, type RevenueType, type PipelineColumn } from "@/lib/db";
 import {
@@ -253,6 +253,9 @@ function ProgressoPage() {
         </div>
         <div className="flex items-center gap-2">
           <NewDropdown onPick={setShowNew} />
+          <Link to="/classificacao" className="btn-ghost inline-flex items-center gap-2">
+            <ClipboardList className="size-4" /> Nova Classificação
+          </Link>
           <button className="btn-ghost inline-flex items-center gap-2" onClick={() => setShowColumns(true)}>
             <Settings className="size-4" /> Colunas
           </button>

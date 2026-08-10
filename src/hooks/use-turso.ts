@@ -24,6 +24,11 @@ import {
   clearAndSeedPlanosComerciais as clearAndSeedPlanosComercialsFn,
   ensureMonthlySnapshot as ensureMonthlySnapshotFn,
   getMonthlySnapshots as getMonthlySnapshotsFn,
+  getAiSettings as getAiSettingsFn,
+  saveAiSettings as saveAiSettingsFn,
+  getClassificationsByClient as getClassificationsByClientFn,
+  saveClassificationSnapshot as saveClassificationSnapshotFn,
+  runClassificationAi as runClassificationAiFn,
 } from "@/lib/server-db";
 import type {
   Client,
@@ -33,7 +38,15 @@ import type {
   PipelineColumn,
   PlanoComercial,
   HistoryEntry,
+  ClassificationData,
+  ClassificationSnapshot,
+  AiSettingsView,
 } from "@/lib/db";
+import {
+  DEFAULT_NVIDIA_MODEL,
+  type RunClassificationAiInput,
+  type RawAiResult,
+} from "@/lib/classification";
 
 // ---------------------------------------------------------------------------
 // Query Keys
@@ -47,6 +60,8 @@ export const queryKeys = {
   templates: ["templates"] as const,
   template: (id: string) => ["templates", id] as const,
   planosComerciais: ["planosComerciais"] as const,
+  classifications: (clientId: string) => ["classifications", clientId] as const,
+  aiSettings: ["aiSettings"] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -296,3 +311,61 @@ export function useEnsureMonthlySnapshot() {
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.monthlySnapshots }),
   });
 }
+
+// ---------------------------------------------------------------------------
+// CLASSIFICAÇÕES DE CLIENTE (Análise e Classificação)
+// ---------------------------------------------------------------------------
+export function useClassificationByClient(clientId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.classifications(clientId ?? ""),
+    queryFn: () => (clientId ? getClassificationsByClientFn({ data: clientId }) : []),
+    enabled: !!clientId,
+    initialData: [] as ClassificationSnapshot[],
+    initialDataUpdatedAt: 0,
+    staleTime: 30_000,
+    gcTime: 300_000,
+  });
+}
+
+export function useSaveClassification() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { clientId: string; data: ClassificationData }) =>
+      saveClassificationSnapshotFn({ data: args }),
+    onSuccess: (_, variables) => {
+      qc.invalidateQueries({
+        queryKey: queryKeys.classifications(variables.clientId),
+      });
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// IA (NVIDIA NIM) — chave lida no servidor, cliente vê só { hasKey, model }
+// ---------------------------------------------------------------------------
+export function useAiSettings() {
+  return useQuery({
+    queryKey: queryKeys.aiSettings,
+    queryFn: () => getAiSettingsFn(),
+    initialData: { hasKey: false, model: DEFAULT_NVIDIA_MODEL } satisfies AiSettingsView,
+    initialDataUpdatedAt: 0,
+    staleTime: 30_000,
+    gcTime: 300_000,
+  });
+}
+
+export function useSaveAiSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { apiKey: string; model: string }) => saveAiSettingsFn({ data: input }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.aiSettings }),
+  });
+}
+
+export function useRunClassificationAi() {
+  return useMutation({
+    mutationFn: (input: RunClassificationAiInput) => runClassificationAiFn({ data: input }),
+  });
+}
+
+export type { RawAiResult };

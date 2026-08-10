@@ -175,6 +175,39 @@ CREATE TABLE IF NOT EXISTS monthly_snapshots (
 
 CREATE INDEX IF NOT EXISTS idx_monthly_snapshots_owner ON monthly_snapshots (owner_id, month_key);
 
+-- ---------------------------------------------------------------------
+-- 8. AI SETTINGS (chave NVIDIA NIM + modelo) — configuração de IA
+-- ---------------------------------------------------------------------
+-- Tabela DEDICADA para a chave NVIDIA. NÃO usamos a `app_settings` pré-
+-- existente do app (que guarda theme/privacy/operator com outro schema) —
+-- assim a chave de IA fica isolada e nunca colide com a configuração do app.
+-- A chave fica SOMENTE no servidor; o cliente recebe apenas { hasKey, model }.
+CREATE TABLE IF NOT EXISTS ai_settings (
+  id          TEXT PRIMARY KEY,
+  owner_id    TEXT NOT NULL DEFAULT 'default-owner',
+  key         TEXT NOT NULL,               -- 'nvidia_api_key' | 'nvidia_model'
+  value       TEXT,                        -- a chave NUNCA volta ao cliente
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  UNIQUE (owner_id, key)
+);
+
+-- ---------------------------------------------------------------------
+-- 9. CLASSIFICAÇÕES DE CLIENTE (Análise e Classificação — snapshots)
+-- ---------------------------------------------------------------------
+-- Cada análise (manual ou IA) grava um snapshot. 1 cliente : N snapshots,
+-- de modo que o histórico de classificações fica preservado ao longo do tempo.
+CREATE TABLE IF NOT EXISTS client_classifications (
+  id          TEXT PRIMARY KEY,
+  owner_id    TEXT NOT NULL DEFAULT 'default-owner',
+  client_id   TEXT NOT NULL,               -- FK lógica p/ clients.id
+  data        TEXT NOT NULL,               -- JSON ClassificationData
+  created_at  TEXT NOT NULL                -- ISO datetime
+);
+
+CREATE INDEX IF NOT EXISTS idx_client_classifications_client ON client_classifications (client_id);
+CREATE INDEX IF NOT EXISTS idx_ai_settings_owner_key ON ai_settings (owner_id, key);
+
 -- =====================================================================
 -- FIM — schema2.sql
 -- =====================================================================

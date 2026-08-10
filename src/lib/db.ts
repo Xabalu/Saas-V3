@@ -197,6 +197,93 @@ export const DEFAULT_COLUMNS: Omit<PipelineColumn, "id">[] = [
   { key: "proposta_recusada", label: "PPT RECUSADA", color: "#ef4444", order: 8 },
 ];
 
+// ---------------------------------------------------------------------------
+// ANÁLISE E CLASSIFICAÇÃO DE CLIENTE (7 plataformas, score 0-100%)
+// ---------------------------------------------------------------------------
+
+export type PlatformKey =
+  | "gmn"
+  | "facebook"
+  | "instagram"
+  | "site"
+  | "waze"
+  | "linkedin"
+  | "tiktok";
+
+/** '' = não selecionado (placeholder); 'true' = possui presença; 'false' = não possui. */
+export type PlatformExists = "" | "true" | "false";
+
+export interface QuestionAnswer {
+  /** Escala real da UI: 0 (Não) | 2 (Parcial) | 3 (Sim). */
+  score: 0 | 2 | 3;
+  critical?: string;
+  constructive?: string;
+}
+
+export interface PlatformData {
+  exists: PlatformExists;
+  answers?: Partial<Record<string, QuestionAnswer>>;
+  targetUrl?: string;
+}
+
+/** Scores 0–100 por plataforma + total (0–100, média aritmética das plataformas ativas). */
+export type ClassificationScores = Record<PlatformKey, number> & { total: number };
+
+/** Mapeia direto para Client (name, company, whatsapp, email, cpfCnpj, city, uf, nicheId). */
+export interface ClientInfoLike {
+  clientName?: string;           // Nome do contato/dono (opcional)
+  establishmentName: string;     // Nome do estabelecimento → Client.name (obrigatório)
+  company?: string;              // → Client.company
+  niche?: string;                // Nome do nicho (display; vindo da IA ou escolhido na UI)
+  nicheId?: string;              // FK real p/ niches.id
+  origin?: string;               // Origem do lead
+  cnpj?: string;                 // → Client.cpfCnpj
+  telefone?: string;             // → Client.whatsapp (fallback)
+  whatsapp?: string;             // → Client.whatsapp
+  email?: string;                // → Client.email (B5)
+  city?: string;                 // → Client.city
+  uf?: string;                   // → Client.uf
+  address?: string;              // Informativo apenas — Client real NÃO tem endereco
+  researchDate?: string;         // YYYY-MM-DD
+  targetUrl?: string;            // site do cliente
+  tags?: string[];
+}
+
+export interface AiAudit {
+  content: string;               // markdown — renderizado com renderer SEGURO (sem dangerouslySetInnerHTML)
+  date: string;                  // ISO; guardar contra vazio (B12)
+}
+
+export interface ClassificationData {
+  clientInfo: ClientInfoLike;
+  platforms: Record<PlatformKey, PlatformData>;
+  scores: ClassificationScores;  // sempre recomputado por recomputeScores()
+  aiAudit?: AiAudit;
+}
+
+/** Snapshot persistido (1 cliente : N snapshots). */
+export interface ClassificationSnapshot {
+  id: string;
+  clientId: string;              // FK lógica p/ clients.id
+  data: ClassificationData;      // JSON string no banco
+  createdAt: number;
+}
+
+/** Linha de app_settings (NVidia NIM). */
+export interface AppSettingRow {
+  id: string;
+  key: string;                   // 'nvidia_api_key' | 'nvidia_model'
+  value: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Contrato seguro que o server devolve pro cliente: NUNCA a chave bruta. */
+export interface AiSettingsView {
+  hasKey: boolean;
+  model: string;
+}
+
 /** Tabela Oficial de Planos V3 — usada como seed e no "Restaurar tabela oficial". */
 export const DEFAULT_PLANOS_V3: Omit<PlanoComercial, "id">[] = [
   { code: "PLANO 10", name: "V3 Google Dominante", subtitle: "Unidade Individual", variant: "google", multi: false, tagline: "Exclusivo Google Ads", price: 1897, setup: 1500, assessoria: 997, combustivelGoogle: 900, combustivelMeta: 0, order: 0, isDefault: false },

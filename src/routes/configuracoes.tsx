@@ -1,13 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import {
   Settings,
   Eye,
   Presentation,
   RotateCcw,
   TrendingUp,
+  KeyRound,
+  Loader2,
 } from "lucide-react";
 import { useSettingsStore, type StartupStagePref } from "@/lib/stores/settings-store";
 import { useDialogs } from "@/components/app-dialogs";
+import { useAiSettings, useSaveAiSettings } from "@/hooks/use-turso";
+import { NVIDIA_MODELS, DEFAULT_NVIDIA_MODEL } from "@/lib/classification";
 
 export const Route = createFileRoute("/configuracoes")({
   head: () => ({
@@ -30,6 +35,11 @@ const STARTUP_OPTIONS: { value: StartupStagePref; label: string; desc: string }[
 function SettingsPage() {
   const s = useSettingsStore();
   const { confirm, notify } = useDialogs();
+  const ai = useAiSettings();
+  const saveAiMut = useSaveAiSettings();
+  const [keyDraft, setKeyDraft] = useState("");
+  const [modelDraft, setModelDraft] = useState<string>(ai.data?.model || DEFAULT_NVIDIA_MODEL);
+  const [savingAi, setSavingAi] = useState(false);
 
   const handleReset = async () => {
     const ok = await confirm({
@@ -152,6 +162,77 @@ function SettingsPage() {
               <div className="mt-1 text-[11px] leading-snug text-[color:var(--slate-light)]">{o.desc}</div>
             </button>
           ))}
+        </div>
+      </section>
+
+      <section className="glass-card mt-5 p-5">
+        <h2 className="flex items-center gap-2 font-display text-sm uppercase tracking-wide">
+          <KeyRound className="size-4 text-[color:var(--gold-accent)]" /> IA / Classificação
+        </h2>
+        <p className="mt-2 text-xs text-[color:var(--slate-light)]">
+          Chave do NVIDIA NIM usada na auditoria automática de presença digital. A chave fica apenas no banco de dados e nunca é exibida novamente.
+        </p>
+        <div className="mt-4 grid gap-3">
+          <div>
+            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">
+              <span>Chave NVIDIA NIM</span>
+              {ai.data?.hasKey && (
+                <span className="ml-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                  Chave configurada ✓
+                </span>
+              )}
+            </label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              className="input-field"
+              placeholder="nvapi-…"
+              value={keyDraft}
+              onChange={(e) => setKeyDraft(e.target.value)}
+            />
+            <p className="mt-1 text-[10px] text-[color:var(--slate-light)]">Deixe em branco para manter a chave atual.</p>
+          </div>
+          <div>
+            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">
+              <span>Modelo</span>
+            </label>
+            <select
+              className="input-field"
+              value={modelDraft}
+              onChange={(e) => setModelDraft(e.target.value)}
+            >
+              {NVIDIA_MODELS.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex justify-end">
+            <button
+              className="btn-gold inline-flex items-center gap-2"
+              disabled={savingAi}
+              onClick={async () => {
+                setSavingAi(true);
+                try {
+                  await saveAiMut.mutateAsync({ apiKey: keyDraft, model: modelDraft });
+                  notify({ title: "Configuração de IA salva", tone: "success" });
+                  setKeyDraft("");
+                } catch (err) {
+                  notify({
+                    title: "Erro ao salvar IA",
+                    description: err instanceof Error ? err.message : "Falha ao salvar.",
+                    tone: "danger",
+                  });
+                } finally {
+                  setSavingAi(false);
+                }
+              }}
+            >
+              {savingAi ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
+              {savingAi ? "Salvando…" : "Salvar configuração de IA"}
+            </button>
+          </div>
         </div>
       </section>
     </div>
