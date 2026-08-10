@@ -36,6 +36,7 @@ import {
   createInitialClassificationData,
   DEFAULT_NVIDIA_MODEL,
   type RunClassificationAiInput,
+  type RunClassificationAuditInput,
   type RawAiResult,
 } from "./classification";
 
@@ -769,7 +770,7 @@ export const runClassificationAi = createServerFn({ method: "POST" })
       body: JSON.stringify({
         model,
         temperature: 0.2,
-        max_tokens: 4000,
+        max_tokens: 8000,
         response_format: { type: "json_object" },
         messages: [
           {
@@ -795,8 +796,16 @@ export const runClassificationAi = createServerFn({ method: "POST" })
     }
 
     const payload = (await res.json()) as {
-      choices?: { message?: { content?: string } }[];
+      choices?: { message?: { content?: string }; finish_reason?: string }[];
     };
+    // FINISH_REASON guard (B-01): se a IA parou por limite de tokens, o JSON pode
+    // parecer válido mas vir truncado → sucesso falso. NUNCA aceitar silenciosamente.
+    const finish = payload.choices?.[0]?.finish_reason;
+    if (finish === "length") {
+      throw new Error(
+        "A IA atingiu o limite de resposta (resultado incompleto). Tente novamente ou reduza o escopo (ex.: menos concorrentes).",
+      );
+    }
     // content pode vir como string ou (em alguns modelos) vir aninhado. Pegamos o primeiro.
     let content = payload.choices?.[0]?.message?.content ?? "";
     if (typeof content !== "string") content = String(content ?? "");
@@ -815,6 +824,81 @@ export const runClassificationAi = createServerFn({ method: "POST" })
       throw new Error(`Não foi possível interpretar o JSON da IA (${why}). Tente novamente.`);
     }
     return parsed;
+  });
+
+/** ETAPA 2 — auditoria markdown isolada. Prompt curto, orçamento folgado, uma
+ *  única chamada que só escreve texto. Chamada pelo front depois da etapa 1. */
+export const runClassificationAudit = createServerFn({ method: "POST" })
+  .validator((input: RunClassificationAuditInput) => input)
+  .handler(async ({ data }) => {
+    const { apiKey, model } = await readAiSettingsFromDb();
+    if (!apiKey) {
+      throw new Error("Chave NVIDIA NIM não configurada. Vá em Configurações → IA / Classificação.");
+    }
+
+    const res = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.5,
+        max_tokens: 2500,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content:
+              "Você é um Analista BI Sênior. Responda APENAS com JSON válido, no formato {\"content\":\"<markdown>\"}. " +
+              "Sem markdown fora do objeto, sem crases.",
+          },
+          {
+            role: "user",
+            content:
+              `Gere a AUDITORIA (em markdown) do negócio "${data.businessName}"` +
+              `${data.cnpj ? ` (CNPJ ${data.cnpj})` : ""}, em ${data.city}/${data.uf}.` +
+              `\n\nResumo da presença digital:\n${data.platformsSummary}` +
+              `${data.competitors?.trim() ? `\n\nConcorrentes próximos encontrados:\n${data.competitors}` : ""}` +
+              `\n\nFormato obrigatório:\n## Pontos Fortes\n- ...\n## Pontos Fracos\n- ...\n## Recomendações\n- ...`,
+          },
+        ],
+      }),
+    });
+
+    if (!res.ok) {
+      const status = res.status;
+      let detail = "";
+      try {
+        const errBody = (await res.json()) as { error?: { message?: string } | string; message?: string };
+        const msg = typeof errBody.error === "string" ? errBody.error : errBody.error?.message ?? errBody.message ?? "";
+        if (msg) detail = ` — ${msg}`;
+      } catch {}
+      throw new Error(`NVIDIA NIM retornou HTTP ${status}${detail}. Verifique a chave/modelo em Configurações → IA / Classificação.`);
+    }
+
+    const payload = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    let content = payload.choices?.[0]?.message?.content ?? "";
+    if (typeof content !== "string") content = String(content ?? "");
+    if (!content.trim()) throw new Error("A IA não retornou a auditoria (resposta vazia). Tente novamente.");
+
+    // Extrai o objeto JSON { content } (com ou sem fence/texto extra).
+    const fence = content.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
+    const candidate = extractJsonObject(fence);
+    let contentText = "";
+    try {
+      const parsed = JSON.parse(candidate) as { content?: string };
+      contentText = (parsed.content ?? "").trim();
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      throw new Error(`Não foi possível interpretar o JSON da auditoria (${why}). Tente novamente.`);
+    }
+    if (!contentText) throw new Error("A IA retornou uma auditoria vazia. Tente novamente.");
+
+    return { content: contentText };
   });
 
 /** Extrai o primeiro objeto JSON {...} balanceado de uma string. Se não houver

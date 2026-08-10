@@ -25,6 +25,7 @@ import {
   useCreateNiche,
   useSaveClassification,
   useRunClassificationAi,
+  useRunClassificationAudit,
   useAiSettings,
 } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
@@ -43,6 +44,7 @@ import {
   formatClassificationDate,
   type RawAiResult,
   type RawCompetitor,
+  type RunClassificationAuditInput,
 } from "@/lib/classification";
 import { formatContent } from "@/lib/classification-markdown";
 import { maskCpfCnpj, maskWhatsapp } from "@/lib/utils/mask";
@@ -146,14 +148,14 @@ function ClassificationPage() {
     setActiveIndex((prevIdx) => (prevIdx >= idx ? Math.max(0, prevIdx - 1) : prevIdx));
   };
 
-  const onApplyAi = (raw: RawAiResult) => {
-    // 1) Aplica o resultado no cliente principal (t0).
+  const onApplyStage1 = (raw: RawAiResult) => {
+    // ETAPA 1 — aplica clientInfo + plataformas + concorrentes (sem aiAudit).
     setTargets((prev) =>
       prev.map((t, i) => (i === 0 ? { ...t, data: normalizeAiResult(t.data, raw) } : t)),
     );
 
-    // 2) Aplica os concorrentes (até 3) em t1/t2/t3 — somente nas posições que
-    //    ainda NÃO foram tocadas pelo usuário (preserva o que ele preencheu).
+    // Aplica os concorrentes (até 3) em t1/t2/t3 — somente nas posições que
+    // ainda NÃO foram tocadas pelo usuário (preserva o que ele preencheu).
     const comps = (raw.competitors ?? []).filter(Boolean).slice(0, 3) as RawCompetitor[];
     setTargets((prev) => {
       let next = prev.slice();
@@ -197,6 +199,18 @@ function ClassificationPage() {
           : "Cliente principal preenchido (sem concorrentes próximos).",
       tone: "success",
     });
+  };
+
+  // ETAPA 2 — aplica só o markdown da auditoria no alvo ATIVO.
+  const onApplyStage2 = (content: string) => {
+    const nowIso = new Date().toISOString();
+    setTargets((prev) =>
+      prev.map((t, i) =>
+        i === activeIndex
+          ? { ...t, data: { ...t.data, aiAudit: { content, date: nowIso } } }
+          : t,
+      ),
+    );
   };
 
   const save = async () => {
@@ -755,7 +769,8 @@ function ClassificationPage() {
         <AiAuditModal
           open={aiModalOpen}
           onOpenChange={setAiModalOpen}
-          onApply={onApplyAi}
+          onApplyStage1={onApplyStage1}
+          onApplyStage2={onApplyStage2}
         />
       )}
 
@@ -900,19 +915,65 @@ function Modal({
 }
 
 /* ========================================================================== */
+/* Helpers do fluxo de IA em 2 fases                                          */
+/* ========================================================================== */
+
+/** B-02 — evita "sucesso falso": a IA responder vazio não deve virar toast
+ *  de sucesso. Considera útil se vier clientInfo preenchido, qualquer
+ *  plataforma marcada (exists !== "") ou ao menos 1 concorrente. */
+function hasUsefulContent(raw: RawAiResult): boolean {
+  const ci = raw.clientInfo ?? {};
+  const hasInfo = Boolean(
+    ci.businessName?.trim() ||
+      ci.email?.trim() ||
+      ci.website?.trim() ||
+      ci.phone?.trim() ||
+      ci.address?.trim() ||
+      ci.mainCategory?.trim(),
+  );
+  const hasPlatform = PLATFORM_KEYS.some((k) => {
+    const p = raw.platforms?.[k];
+    return p?.exists === "true" || p?.exists === "false";
+  });
+  const hasCompetitors = (raw.competitors ?? []).filter(Boolean).length > 0;
+  return hasInfo || hasPlatform || hasCompetitors;
+}
+
+/** Monta um resumo curto da presença digital para a ETAPA 2 (auditoria). */
+function summarizePlatforms(
+  platforms: Partial<Record<PlatformKey, PlatformData>> | undefined,
+): string {
+  if (!platforms) return "Nenhuma plataforma avaliada.";
+  const parts = PLATFORM_KEYS.map((k) => {
+    const p = platforms[k];
+    const exists = p?.exists;
+    if (exists === "true") {
+      const score = calcPlatformScore(p, PLATFORM_QUESTIONS[k]);
+      return `${PLATFORM_LABELS[k]}: Sim (score ${score})`;
+    }
+    if (exists === "false") return `${PLATFORM_LABELS[k]}: Não`;
+    return `${PLATFORM_LABELS[k]}: Não avaliado`;
+    });
+  return parts.join(" · ");
+}
+
+/* ========================================================================== */
 /* Modal de IA (auto/manual)                                                  */
 /* ========================================================================== */
 
 function AiAuditModal({
   open,
   onOpenChange,
-  onApply,
+  onApplyStage1,
+  onApplyStage2,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onApply: (raw: RawAiResult) => void;
+  onApplyStage1: (raw: RawAiResult) => void;
+  onApplyStage2: (content: string) => void;
 }) {
   const runAiMut = useRunClassificationAi();
+  const runAuditMut = useRunClassificationAudit();
   const { notify } = useDialogs();
   const [mode, setMode] = useState<"auto" | "manual">("auto");
   const [auto, setAuto] = useState({
@@ -932,11 +993,13 @@ function AiAuditModal({
     cnpjbiz: "",
   });
   const [inlineError, setInlineError] = useState<string | null>(null);
+  /** Progresso: 0 idle · 1 analisando negócio · 2 escrevendo auditoria. */
+  const [phase, setPhase] = useState<0 | 1 | 2>(0);
 
   const cityOptions = citiesForUf(auto.uf);
 
   const analyze = async () => {
-    if (runAiMut.isPending) return;
+    if (runAiMut.isPending || runAuditMut.isPending || phase !== 0) return;
     setInlineError(null);
 
     // Validações específicas por modo.
@@ -954,26 +1017,86 @@ function AiAuditModal({
       return;
     }
 
+    const common = {
+      mode,
+      businessName: auto.businessName.trim() || undefined,
+      cnpj: auto.cnpj.replace(/\D/g, "") || undefined,
+      websiteUrl: auto.websiteUrl.trim() || undefined,
+      uf: auto.uf.trim() || undefined,
+      city: auto.city.trim() || undefined,
+      competitorRadiusKm: 3,
+      urls: Object.values(manual).filter(Boolean),
+    } as const;
+
+    let raw: RawAiResult;
     try {
-      const raw = await runAiMut.mutateAsync({
-        mode,
-        businessName: auto.businessName.trim() || undefined,
-        cnpj: auto.cnpj.replace(/\D/g, "") || undefined,
-        websiteUrl: auto.websiteUrl.trim() || undefined,
-        uf: auto.uf.trim() || undefined,
-        city: auto.city.trim() || undefined,
-        competitorRadiusKm: 3,
-        urls: Object.values(manual).filter(Boolean),
-      });
-      notify({ title: "Análise concluída", description: "Aplicando dados da IA no formulário.", tone: "success" });
-      onOpenChange(false);
-      onApply(raw);
+      // ---- Passo 1/2: identidade + plataformas + concorrentes ----
+      setPhase(1);
+      raw = await runAiMut.mutateAsync(common);
+
+      // Evita sucesso falso (B-02): se não veio nada útil, nada de toast de sucesso.
+      if (!hasUsefulContent(raw)) {
+        setPhase(0);
+        setInlineError(
+          "A IA não encontrou dados para este CNPJ/URLs. Confira a chave/modelo em Configurações e o CNPJ informado.",
+        );
+        notify({
+          title: "Sem dados da IA",
+          description: "Resultado vazio — confira a chave NVIDIA e o modelo em Configurações.",
+          tone: "gold",
+        });
+        return;
+      }
     } catch (err) {
-      // Erro sempre visível DENTRO do modal (banner) — antes o toast podia ficar
-      // atrás do overlay. Assim o usuário sabe exatamente o que houve.
+      setPhase(0);
       const msg = err instanceof Error ? err.message : "Erro inesperado na análise com IA.";
-      setInlineError(msg);
+      setInlineError(`${msg} (etapa de análise)`);
       notify({ title: "Falha na análise com IA", description: msg, tone: "danger" });
+      return;
+    }
+
+    try {
+      // ---- Passo 2/2: auditoria markdown isolada ----
+      setPhase(2);
+      const ci = raw.clientInfo ?? {};
+      const platformsSummary = summarizePlatforms(raw.platforms);
+      const competitorsTxt = (raw.competitors ?? [])
+        .filter(Boolean)
+        .map((c) => {
+          const nm = c.businessName ?? c.name ?? "(sem nome)";
+          const loc = [c.city, c.uf].filter(Boolean).join("/");
+          const dst = c.distanceKm != null ? `, ~${c.distanceKm}km` : "";
+          return `- ${nm} (${loc}${dst})`;
+        })
+        .join("\n");
+
+      const auditInput: RunClassificationAuditInput = {
+        businessName: ci.businessName ?? auto.businessName.trim() ?? "",
+        cnpj: common.cnpj,
+        city: ci.city ?? auto.city.trim() ?? "",
+        uf: ci.uf ?? auto.uf.trim() ?? "",
+        platformsSummary,
+        competitors: competitorsTxt || undefined,
+      };
+
+      const audit = await runAuditMut.mutateAsync(auditInput);
+      // Aplica etapa 1 (target principal) — mantém Concordantes/identidade mesmo se a etapa 2 falhar depois.
+      onApplyStage1(raw);
+      onApplyStage2(audit.content);
+      setPhase(0);
+      onOpenChange(false);
+    } catch (err) {
+      // Etapa 1 já pode ser aplicada (progresso parcial — não se perde identidade/plataformas).
+      onApplyStage1(raw);
+      setPhase(0);
+      const msg = err instanceof Error ? err.message : "Erro inesperado ao gerar a auditoria.";
+      setInlineError(`${msg} (etapa da auditoria — dados de identidade já foram aplicados)`);
+      notify({
+        title: "Auditoria parcial",
+        description: "Identidade e plataformas foram aplicadas, mas a auditoria falhou. Tente novamente.",
+        tone: "gold",
+      });
+      onOpenChange(false);
     }
   };
 
@@ -981,16 +1104,31 @@ function AiAuditModal({
     <Modal
       title="Classificar com IA"
       subtitle="Busca automática (a IA pesquisa pelo CNPJ na região) ou manual (URLs fornecidas)."
-      onClose={() => onOpenChange(false)}
+      onClose={() => {
+        if (phase !== 0) return; // não fecha durante chamada em andamento
+        onOpenChange(false);
+      }}
       wide
       footer={
         <>
-          <button className="btn-ghost" onClick={() => onOpenChange(false)} disabled={runAiMut.isPending}>
+          <button
+            className="btn-ghost"
+            onClick={() => onOpenChange(false)}
+            disabled={runAiMut.isPending || runAuditMut.isPending}
+          >
             Cancelar
           </button>
-          <button className="btn-gold inline-flex items-center gap-2" onClick={analyze} disabled={runAiMut.isPending}>
-            {runAiMut.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-            {runAiMut.isPending ? "Analisando (pode levar alguns segundos)…" : "Analisar"}
+          <button
+            className="btn-gold inline-flex items-center gap-2"
+            onClick={analyze}
+            disabled={runAiMut.isPending || runAuditMut.isPending || phase !== 0}
+          >
+            {phase !== 0 ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+            {phase === 1
+              ? "Passo 1/2 — analisando negócio…"
+              : phase === 2
+                ? "Passo 2/2 — escrevendo auditoria…"
+                : "Analisar"}
           </button>
         </>
       }

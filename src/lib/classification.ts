@@ -339,6 +339,19 @@ export interface RunClassificationAiInput {
   urls?: string[];
 }
 
+/** Entrada da ETAPA 2 (auditoria markdown isolada) — a IA só escreve o texto,
+ *  sem plataformas/JSON grande. Recebe um resumo já pronto do front. */
+export interface RunClassificationAuditInput {
+  businessName: string;
+  cnpj?: string;
+  city: string;
+  uf: string;
+  /** ex.: "Google Meu Negócio: Sim (score 67) · Instagram: Não · Site: Sim…" */
+  platformsSummary: string;
+  /** ex.: "- Conc. A (São Paulo/SP, ~2km) · - Conc. B (São Paulo/SP)" */
+  competitors?: string;
+}
+
 export function buildClassificationPrompt(input: RunClassificationAiInput): string {
   const radius = input.competitorRadiusKm ?? 3;
 
@@ -367,13 +380,12 @@ export function buildClassificationPrompt(input: RunClassificationAiInput): stri
     return `    "${k}": {\n      "exists": "true" | "false",\n      "targetUrl": "",\n      "answers": {\n${ids}\n      }\n    }`;
   }).join(",\n");
 
-  // Mesma estrutura para o array de concorrentes.
+  // Mesma estrutura para o array de concorrentes — versão LEVE: só exists + scores,
+  // sem critical/constructive por pergunta. Cut the output budget ~70% para caber
+  // no max_tokens sem truncar (concorrentes não renderizam auditoria markdown na UI).
   const competitorPlatformSchema = PLATFORM_KEYS.map((k) => {
     const ids = PLATFORM_QUESTIONS[k]
-      .map(
-        (q) =>
-          `        "${q.id}": { "score": 0, "critical": "", "constructive": "" }`,
-      )
+      .map((q) => `        "${q.id}": { "score": 0 }`)
       .join(",\n");
     return `      "${k}": {\n        "exists": "true" | "false",\n        "answers": {\n${ids}\n        }\n      }`;
   }).join(",\n");

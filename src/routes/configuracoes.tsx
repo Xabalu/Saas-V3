@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Settings,
   Eye,
@@ -40,6 +40,21 @@ function SettingsPage() {
   const [keyDraft, setKeyDraft] = useState("");
   const [modelDraft, setModelDraft] = useState<string>(ai.data?.model || DEFAULT_NVIDIA_MODEL);
   const [savingAi, setSavingAi] = useState(false);
+  // Modelo personalizado: deixa colar o ID exato da NVIDIA (ex.: interno/gml-5.2)
+  // quando não estiver na lista fixa NVIDIA_MODELS.
+  const isCustomModel = !NVIDIA_MODELS.some((m) => m.value === modelDraft);
+  const [customMode, setCustomMode] = useState<boolean>(isCustomModel);
+  const [customDraft, setCustomDraft] = useState<string>(isCustomModel ? modelDraft : "");
+  // Não sobrescreve a escolha do usuário quando a query de settings chega (async).
+  const modelTouched = useRef(false);
+  useEffect(() => {
+    if (modelTouched.current) return;
+    const loaded = ai.data?.model || DEFAULT_NVIDIA_MODEL;
+    setModelDraft(loaded);
+    setCustomMode(!NVIDIA_MODELS.some((m) => m.value === loaded));
+    setCustomDraft(!NVIDIA_MODELS.some((m) => m.value === loaded) ? loaded : "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ai.data?.model]);
 
   const handleReset = async () => {
     const ok = await confirm({
@@ -195,18 +210,68 @@ function SettingsPage() {
           <div>
             <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">
               <span>Modelo</span>
+              {modelDraft && !NVIDIA_MODELS.some((m) => m.value === modelDraft) && (
+                <span className="ml-1 rounded-full bg-[color:var(--gold-accent)]/15 px-2 py-0.5 text-[10px] font-bold text-[color:var(--gold-accent)]">
+                  Personalizado
+                </span>
+              )}
             </label>
-            <select
-              className="input-field"
-              value={modelDraft}
-              onChange={(e) => setModelDraft(e.target.value)}
+
+            {!customMode ? (
+              <select
+                className="input-field"
+                value={modelDraft}
+                onChange={(e) => {
+                  modelTouched.current = true;
+                  setModelDraft(e.target.value);
+                }}
+              >
+                {NVIDIA_MODELS.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                className="input-field"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="nvidia/… (ID exato do modelo)"
+                value={customDraft}
+                onChange={(e) => {
+                  modelTouched.current = true;
+                  setCustomDraft(e.target.value);
+                  if (NVIDIA_MODELS.some((m) => m.value === e.target.value)) {
+                    setCustomMode(false);
+                  }
+                }}
+                onBlur={() => {
+                  if (customDraft.trim()) setModelDraft(customDraft.trim());
+                }}
+              />
+            )}
+
+            <button
+              type="button"
+              className="mt-1.5 text-[11px] font-semibold text-[color:var(--gold-accent)] hover:underline"
+              onClick={() => {
+                modelTouched.current = true;
+                setCustomMode(!customMode);
+                if (!customMode) {
+                  setModelDraft(customDraft.trim() || ai.data?.model || DEFAULT_NVIDIA_MODEL);
+                } else {
+                  setCustomDraft(modelDraft);
+                }
+              }}
             >
-              {NVIDIA_MODELS.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
+              {customMode ? "← Escolher da lista" : "Usar modelo personalizado"}
+            </button>
+
+            <p className="mt-1 text-[10px] text-[color:var(--slate-light)]">
+              Modelos internos da NVIDIA (ex.: um "gml 5.2") não aparecem na lista —
+              cole aqui o ID exato informado pela NVIDIA.
+            </p>
           </div>
           <div className="flex justify-end">
             <button

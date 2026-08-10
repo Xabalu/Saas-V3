@@ -29,6 +29,7 @@ import {
   getClassificationsByClient as getClassificationsByClientFn,
   saveClassificationSnapshot as saveClassificationSnapshotFn,
   runClassificationAi as runClassificationAiFn,
+  runClassificationAudit as runClassificationAuditFn,
 } from "@/lib/server-db";
 import type {
   Client,
@@ -45,6 +46,7 @@ import type {
 import {
   DEFAULT_NVIDIA_MODEL,
   type RunClassificationAiInput,
+  type RunClassificationAuditInput,
   type RawAiResult,
 } from "@/lib/classification";
 
@@ -365,6 +367,13 @@ export function useSaveAiSettings() {
 export function useRunClassificationAi() {
   return useMutation({
     mutationFn: (input: RunClassificationAiInput) => runClassificationAiFn({ data: input }),
+  });
+}
+
+/** ETAPA 2 — gera só o markdown da auditoria (chamada separada da etapa 1). */
+export function useRunClassificationAudit() {
+  return useMutation({
+    mutationFn: (input: RunClassificationAuditInput) => runClassificationAuditFn({ data: input }),
   });
 }
 
