@@ -26,6 +26,7 @@ import {
   useSaveClassification,
   useRunClassificationAi,
   useRunClassificationAudit,
+  useFetchWebEvidence,
   useAiSettings,
 } from "@/hooks/use-turso";
 import { useDialogs } from "@/components/app-dialogs";
@@ -918,25 +919,21 @@ function Modal({
 /* Helpers do fluxo de IA em 2 fases                                          */
 /* ========================================================================== */
 
-/** B-02 — evita "sucesso falso": a IA responder vazio não deve virar toast
- *  de sucesso. Considera útil se vier clientInfo preenchido, qualquer
- *  plataforma marcada (exists !== "") ou ao menos 1 concorrente. */
+/** B-02 — evita "sucesso falso": considera útil o retorno da ETAPA 1 apenas
+ *  se ao menos UMA plataforma foi avaliada (exists preenchido). clientInfo
+ *  isolado ou concorrentes "fantasma" não passam — caso contrário o front
+ *  mostraria "sucesso" sem nenhuma plataforma classificada (bug relatado). */
 function hasUsefulContent(raw: RawAiResult): boolean {
-  const ci = raw.clientInfo ?? {};
-  const hasInfo = Boolean(
-    ci.businessName?.trim() ||
-      ci.email?.trim() ||
-      ci.website?.trim() ||
-      ci.phone?.trim() ||
-      ci.address?.trim() ||
-      ci.mainCategory?.trim(),
+  const platforms = raw.platforms ?? {};
+  const evaluated = PLATFORM_KEYS.filter(
+    (k) => platforms[k]?.exists === "true" || platforms[k]?.exists === "false",
   );
-  const hasPlatform = PLATFORM_KEYS.some((k) => {
-    const p = raw.platforms?.[k];
-    return p?.exists === "true" || p?.exists === "false";
-  });
-  const hasCompetitors = (raw.competitors ?? []).filter(Boolean).length > 0;
-  return hasInfo || hasPlatform || hasCompetitors;
+  if (evaluated.length > 0) return true;
+
+  // Só aceita clientInfo/concorrentes se as plataformas estiverem VÁZIAS de
+  // propósito… mas para a classificação é inútil sem plataformas. Exigir
+  // plataformas garante que o usuário vê a classificação de verdade.
+  return false;
 }
 
 /** Monta um resumo curto da presença digital para a ETAPA 2 (auditoria). */
@@ -974,6 +971,8 @@ function AiAuditModal({
 }) {
   const runAiMut = useRunClassificationAi();
   const runAuditMut = useRunClassificationAudit();
+  const runEvidenceMut = useFetchWebEvidence();
+  const aiSettings = useAiSettings();
   const { notify } = useDialogs();
   const [mode, setMode] = useState<"auto" | "manual">("auto");
   const [auto, setAuto] = useState({
@@ -993,13 +992,13 @@ function AiAuditModal({
     cnpjbiz: "",
   });
   const [inlineError, setInlineError] = useState<string | null>(null);
-  /** Progresso: 0 idle · 1 analisando negócio · 2 escrevendo auditoria. */
-  const [phase, setPhase] = useState<0 | 1 | 2>(0);
+  /** Progresso: 0 idle · 1 buscando na web (Tavily) · 2 analisando negócio · 3 escrevendo auditoria. */
+  const [phase, setPhase] = useState<0 | 1 | 2 | 3>(0);
 
   const cityOptions = citiesForUf(auto.uf);
 
   const analyze = async () => {
-    if (runAiMut.isPending || runAuditMut.isPending || phase !== 0) return;
+    if (runAiMut.isPending || runAuditMut.isPending || runEvidenceMut.isPending || phase !== 0) return;
     setInlineError(null);
 
     // Validações específicas por modo.
@@ -1029,10 +1028,36 @@ function AiAuditModal({
     } as const;
 
     let raw: RawAiResult;
-    try {
-      // ---- Passo 1/2: identidade + plataformas + concorrentes ----
+    // ---- Passo 1/3: busca web real (Tavily) — opcional e tolerante ----
+    let evidence = "";
+    const webOn = aiSettings.data?.webSearchEnabled && aiSettings.data?.hasSearchKey;
+    if (webOn) {
       setPhase(1);
-      raw = await runAiMut.mutateAsync(common);
+      try {
+        const ev = await runEvidenceMut.mutateAsync(common);
+        evidence = ev.evidence ?? "";
+        if (ev.searchFailed) {
+          setInlineError(
+            "Busca web (Tavily) indisponível no momento — prosseguindo com a IA sem dados da web.",
+          );
+          notify({
+            title: "Busca web indisponível",
+            description: "Prosseguindo sem dados reais. Verifique a chave Tavily em Configurações.",
+            tone: "gold",
+          });
+          evidence = "";
+        }
+      } catch (err) {
+        // Tavily falhou mas o fluxo não pode abortar → segue sem evidência.
+        setInlineError("Busca web (Tavily) falhou — prosseguindo com a IA sem dados da web.");
+        evidence = "";
+      }
+    }
+
+    try {
+      // ---- Passo 2/3: identidade + plataformas + concorrentes ----
+      setPhase(2);
+      raw = await runAiMut.mutateAsync({ ...common, webEvidence: evidence });
 
       // Evita sucesso falso (B-02): se não veio nada útil, nada de toast de sucesso.
       if (!hasUsefulContent(raw)) {
@@ -1056,8 +1081,8 @@ function AiAuditModal({
     }
 
     try {
-      // ---- Passo 2/2: auditoria markdown isolada ----
-      setPhase(2);
+      // ---- Passo 3/3: auditoria markdown isolada ----
+      setPhase(3);
       const ci = raw.clientInfo ?? {};
       const platformsSummary = summarizePlatforms(raw.platforms);
       const competitorsTxt = (raw.competitors ?? [])
@@ -1114,21 +1139,28 @@ function AiAuditModal({
           <button
             className="btn-ghost"
             onClick={() => onOpenChange(false)}
-            disabled={runAiMut.isPending || runAuditMut.isPending}
+            disabled={runAiMut.isPending || runAuditMut.isPending || runEvidenceMut.isPending}
           >
             Cancelar
           </button>
           <button
             className="btn-gold inline-flex items-center gap-2"
             onClick={analyze}
-            disabled={runAiMut.isPending || runAuditMut.isPending || phase !== 0}
+            disabled={
+              runAiMut.isPending ||
+              runAuditMut.isPending ||
+              runEvidenceMut.isPending ||
+              phase !== 0
+            }
           >
             {phase !== 0 ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
             {phase === 1
-              ? "Passo 1/2 — analisando negócio…"
+              ? "Busca web (Tavily)…"
               : phase === 2
-                ? "Passo 2/2 — escrevendo auditoria…"
-                : "Analisar"}
+                ? "Passo 2/3 — analisando negócio…"
+                : phase === 3
+                  ? "Passo 3/3 — escrevendo auditoria…"
+                  : "Analisar"}
           </button>
         </>
       }

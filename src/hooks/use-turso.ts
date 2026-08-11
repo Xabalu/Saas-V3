@@ -30,6 +30,7 @@ import {
   saveClassificationSnapshot as saveClassificationSnapshotFn,
   runClassificationAi as runClassificationAiFn,
   runClassificationAudit as runClassificationAuditFn,
+  fetchWebEvidence as fetchWebEvidenceFn,
 } from "@/lib/server-db";
 import type {
   Client,
@@ -43,6 +44,7 @@ import type {
   ClassificationSnapshot,
   AiSettingsView,
 } from "@/lib/db";
+import type { WebEvidenceResult } from "@/lib/server-db";
 import {
   DEFAULT_NVIDIA_MODEL,
   type RunClassificationAiInput,
@@ -349,7 +351,12 @@ export function useAiSettings() {
   return useQuery({
     queryKey: queryKeys.aiSettings,
     queryFn: () => getAiSettingsFn(),
-    initialData: { hasKey: false, model: DEFAULT_NVIDIA_MODEL } satisfies AiSettingsView,
+    initialData: {
+      hasKey: false,
+      model: DEFAULT_NVIDIA_MODEL,
+      hasSearchKey: false,
+      webSearchEnabled: false,
+    } satisfies AiSettingsView,
     initialDataUpdatedAt: 0,
     staleTime: 30_000,
     gcTime: 300_000,
@@ -359,7 +366,12 @@ export function useAiSettings() {
 export function useSaveAiSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { apiKey: string; model: string }) => saveAiSettingsFn({ data: input }),
+    mutationFn: (input: {
+      apiKey: string;
+      model: string;
+      searchKey?: string;
+      webSearchEnabled?: boolean;
+    }) => saveAiSettingsFn({ data: input }),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.aiSettings }),
   });
 }
@@ -377,4 +389,12 @@ export function useRunClassificationAudit() {
   });
 }
 
-export type { RawAiResult };
+/** PASSO 0 — coleta evidência real do cliente na web (Tavily) antes da IA.
+ *  Retorna { evidence, queriesRun, searchFailed }. */
+export function useFetchWebEvidence() {
+  return useMutation({
+    mutationFn: (input: RunClassificationAiInput) => fetchWebEvidenceFn({ data: input }),
+  });
+}
+
+export type { RawAiResult, WebEvidenceResult };

@@ -45,8 +45,14 @@ function SettingsPage() {
   const isCustomModel = !NVIDIA_MODELS.some((m) => m.value === modelDraft);
   const [customMode, setCustomMode] = useState<boolean>(isCustomModel);
   const [customDraft, setCustomDraft] = useState<string>(isCustomModel ? modelDraft : "");
+  // Tavily — chave de busca web + toggle "buscar dados reais".
+  const [tavilyDraft, setTavilyDraft] = useState("");
+  const [webSearchDraft, setWebSearchDraft] = useState<boolean>(
+    ai.data?.webSearchEnabled ?? false,
+  );
   // Não sobrescreve a escolha do usuário quando a query de settings chega (async).
   const modelTouched = useRef(false);
+  const webTouched = useRef(false);
   useEffect(() => {
     if (modelTouched.current) return;
     const loaded = ai.data?.model || DEFAULT_NVIDIA_MODEL;
@@ -55,6 +61,11 @@ function SettingsPage() {
     setCustomDraft(!NVIDIA_MODELS.some((m) => m.value === loaded) ? loaded : "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ai.data?.model]);
+  useEffect(() => {
+    if (webTouched.current) return;
+    setWebSearchDraft(ai.data?.webSearchEnabled ?? false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ai.data?.webSearchEnabled]);
 
   const handleReset = async () => {
     const ok = await confirm({
@@ -273,6 +284,62 @@ function SettingsPage() {
               cole aqui o ID exato informado pela NVIDIA.
             </p>
           </div>
+
+          {/* Tavily — busca web real para a IA não inventar dados */}
+          <div>
+            <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[color:var(--slate-light)]">
+              <span>Tavily API Key (busca web)</span>
+              {ai.data?.hasSearchKey && (
+                <span className="ml-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                  Busca web configurada ✓
+                </span>
+              )}
+            </label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              className="input-field"
+              placeholder="tvly-…"
+              value={tavilyDraft}
+              onChange={(e) => setTavilyDraft(e.target.value)}
+            />
+            <p className="mt-1 text-[10px] text-[color:var(--slate-light)]">Deixe em branco para manter a chave atual.</p>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={webSearchDraft}
+              disabled={!ai.data?.hasSearchKey && !tavilyDraft.trim()}
+              onClick={() => {
+                webTouched.current = true;
+                setWebSearchDraft((v) => !v);
+              }}
+              className={`tap mt-3 flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
+                webSearchDraft
+                  ? "border-[color:var(--gold-accent)] bg-[color:var(--gold-accent)]/10"
+                  : "border-[color:var(--border-card)] hover:border-[color:var(--border-glass)]"
+              } disabled:cursor-not-allowed disabled:opacity-40`}
+            >
+              <span
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                  webSearchDraft ? "bg-[color:var(--gold-accent)]" : "bg-[color:var(--surface-raised)] border border-[color:var(--border-card)]"
+                }`}
+              >
+                <span
+                  className="inline-block size-4 rounded-full bg-white shadow transition-transform duration-200"
+                  style={{ transform: webSearchDraft ? "translateX(24px)" : "translateX(4px)" }}
+                />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">Buscar dados reais na web (Tavily)</span>
+                <span className="mt-0.5 block text-[11px] leading-snug text-[color:var(--slate-light)]">
+                  Dá à IA dados reais de GMN/Instagram/Facebook do CNPJ antes de classificar.
+                  ~5 buscas por análise · free tier ~1k/mês.
+                </span>
+              </span>
+            </button>
+          </div>
+
           <div className="flex justify-end">
             <button
               className="btn-gold inline-flex items-center gap-2"
@@ -280,9 +347,15 @@ function SettingsPage() {
               onClick={async () => {
                 setSavingAi(true);
                 try {
-                  await saveAiMut.mutateAsync({ apiKey: keyDraft, model: modelDraft });
+                  await saveAiMut.mutateAsync({
+                    apiKey: keyDraft,
+                    model: modelDraft,
+                    searchKey: tavilyDraft,
+                    webSearchEnabled: webSearchDraft,
+                  });
                   notify({ title: "Configuração de IA salva", tone: "success" });
                   setKeyDraft("");
+                  setTavilyDraft("");
                 } catch (err) {
                   notify({
                     title: "Erro ao salvar IA",

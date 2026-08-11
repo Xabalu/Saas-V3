@@ -278,10 +278,13 @@ export interface AppSettingRow {
   updatedAt: number;
 }
 
-/** Contrato seguro que o server devolve pro cliente: NUNCA a chave bruta. */
+/** Contrato seguro que o server devolve pro cliente: NUNCA a chave bruta.
+ *  hasKey/model = NVIDIA NIM; hasSearchKey/webSearchEnabled = Tavily (busca web). */
 export interface AiSettingsView {
   hasKey: boolean;
   model: string;
+  hasSearchKey: boolean;
+  webSearchEnabled: boolean;
 }
 
 /** Tabela Oficial de Planos V3 — usada como seed e no "Restaurar tabela oficial". */

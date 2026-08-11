@@ -33,6 +33,7 @@ import {
 } from "./db";
 import {
   buildClassificationPrompt,
+  buildWebSearchQueries,
   createInitialClassificationData,
   DEFAULT_NVIDIA_MODEL,
   type RunClassificationAiInput,
@@ -634,50 +635,75 @@ const AI_SETTINGS_DDL = `CREATE TABLE IF NOT EXISTS ai_settings (
   UNIQUE (owner_id, key)
 )`;
 
-/** Configurações de IA (NVIDIA NIM) guardadas no banco: chave e modelo. */
-function readAiSettingsFromDb(): Promise<{ apiKey: string; model: string }> {
+/** Configurações de IA guardadas no banco: NVIDIA (chave+modelo) e Tavily
+ *  (chave de busca web + toggle). Chaves NUNCA deixam o servidor. */
+function readAiSettingsFromDb(): Promise<{
+  apiKey: string;
+  model: string;
+  searchKey: string;
+  webSearchEnabled: boolean;
+}> {
   return (async () => {
     try {
       await turso.execute(AI_SETTINGS_DDL);
     } catch {}
     let apiKey = "";
     let model = DEFAULT_NVIDIA_MODEL;
+    let searchKey = "";
+    let webSearchEnabled = false;
     try {
       const rs = await turso.execute({
-        sql: "SELECT key, value FROM ai_settings WHERE owner_id = 'default-owner' AND key IN ('nvidia_api_key', 'nvidia_model')",
+        sql: "SELECT key, value FROM ai_settings WHERE owner_id = 'default-owner' AND key IN ('nvidia_api_key', 'nvidia_model', 'tavily_api_key', 'web_search_enabled')",
       });
       for (const r of rs.rows) {
         const row = r as unknown as Record<string, unknown>;
-        if (String(row.key) === "nvidia_api_key") apiKey = String(row.value ?? "").trim();
-        if (String(row.key) === "nvidia_model") {
-          const m = String(row.value ?? "").trim();
-          if (m) model = m;
-        }
+        const key = String(row.key ?? "");
+        const value = String(row.value ?? "").trim();
+        if (key === "nvidia_api_key") apiKey = value;
+        else if (key === "nvidia_model") {
+          if (value) model = value;
+        } else if (key === "tavily_api_key") searchKey = value;
+        else if (key === "web_search_enabled") webSearchEnabled = value === "1" || value === "true";
       }
     } catch (err) {
-      console.error("Erro ao ler app_settings:", err);
+      console.error("Erro ao ler ai_settings:", err);
     }
-    return { apiKey, model };
+    return { apiKey, model, searchKey, webSearchEnabled };
   })();
 }
 
-/** Só devolve hasKey + model. A chave NVIDIA NUNCA sai do servidor. */
+/** Só devolve flags + modelo. Chaves (NVIDIA e Tavily) NUNCA saem do servidor. */
 export const getAiSettings = createServerFn({ method: "GET" }).handler(async () => {
-  const out: AiSettingsView = { hasKey: false, model: DEFAULT_NVIDIA_MODEL };
+  const out: AiSettingsView = {
+    hasKey: false,
+    model: DEFAULT_NVIDIA_MODEL,
+    hasSearchKey: false,
+    webSearchEnabled: false,
+  };
   try {
-    const { apiKey, model } = await readAiSettingsFromDb();
+    const { apiKey, model, searchKey, webSearchEnabled } = await readAiSettingsFromDb();
     out.hasKey = Boolean(apiKey);
     out.model = model;
+    out.hasSearchKey = Boolean(searchKey);
+    // Busca web só faz sentido se houver chave Tavily (mesmo que o toggle esteja off até o usuário ativar).
+    out.webSearchEnabled = webSearchEnabled;
   } catch (err) {
     console.error("Error in getAiSettings:", err);
   }
   return out;
 });
 
-/** Grava a chave e o modelo. Chave vazia = mantém a atual (nunca sobrescreve / não vaza). */
+export interface SaveAiSettingsInput {
+  apiKey: string;
+  model: string;
+  searchKey?: string;
+  webSearchEnabled?: boolean;
+}
+
+/** Grava NVIDIA + Tavily. Chaves vazias = mantém as atuais (nunca sobrescreve / não vaza). */
 export const saveAiSettings = createServerFn({ method: "POST" })
-  .validator((input: { apiKey: string; model: string }) => input)
-  .handler(async ({ data: { apiKey, model } }) => {
+  .validator((input: SaveAiSettingsInput) => input)
+  .handler(async ({ data: { apiKey, model, searchKey, webSearchEnabled } }) => {
     try {
       await turso.execute(AI_SETTINGS_DDL);
     } catch {}
@@ -702,6 +728,10 @@ export const saveAiSettings = createServerFn({ method: "POST" })
     };
     if (String(apiKey ?? "").trim()) await upsert("nvidia_api_key", String(apiKey).trim());
     await upsert("nvidia_model", String(model ?? "").trim() || DEFAULT_NVIDIA_MODEL);
+    if (String(searchKey ?? "").trim()) await upsert("tavily_api_key", String(searchKey).trim());
+    // web_search_enabled: o front só manda "true" se a chave Tavily já existir
+    // (salva ou digitada). Aqui apenas registramos o estado vindo do cliente.
+    await upsert("web_search_enabled", String(Boolean(webSearchEnabled) ? "1" : "0"));
     return { saved: true };
   });
 
@@ -899,6 +929,80 @@ export const runClassificationAudit = createServerFn({ method: "POST" })
     if (!contentText) throw new Error("A IA retornou uma auditoria vazia. Tente novamente.");
 
     return { content: contentText };
+  });
+
+export interface WebEvidenceResult {
+  evidence: string;
+  queriesRun: number;
+  /** true quando a Tavily respondeu erro (ex.: 429/401) em todas as queries. */
+  searchFailed: boolean;
+}
+
+/** PASSO 0 — coleta evidência real do cliente na web via Tavily ANTES da IA
+ *  classificar. Tolerante: se não houver chave/toggle, ou se a Tavily falhar,
+ *  retorna evidence vazio para o fluxo cair graciosamente no caminho sem web.
+ *  A chave Tavily NUNCA é logada/ecoada. */
+export const fetchWebEvidence = createServerFn({ method: "POST" })
+  .validator((input: RunClassificationAiInput) => input)
+  .handler(async ({ data }): Promise<WebEvidenceResult> => {
+    const { searchKey, webSearchEnabled } = await readAiSettingsFromDb();
+    if (!searchKey || !webSearchEnabled) {
+      return { evidence: "", queriesRun: 0, searchFailed: false };
+    }
+
+    const queries = buildWebSearchQueries(data);
+    if (queries.length === 0) {
+      return { evidence: "", queriesRun: 0, searchFailed: false };
+    }
+
+    const blocks: string[] = [];
+    let queriesRun = 0;
+    let anyHttpError = false;
+
+    for (const q of queries) {
+      try {
+        const res = await fetch("https://api.tavily.com/search", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${searchKey}`,
+          },
+          body: JSON.stringify({
+            query: q,
+            max_results: 5,
+            search_depth: "basic",
+            include_answer: true,
+          }),
+        });
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 429) anyHttpError = true;
+          continue; // falha individual → pula, segue pras demais
+        }
+        const body = (await res.json()) as {
+          answer?: string;
+          results?: { title?: string; url?: string; content?: string }[];
+        };
+        queriesRun++;
+        const lines: string[] = [`### Query: "${q}"`];
+        const ans = (body.answer ?? "").trim();
+        if (ans) lines.push(`Resposta-Tavily: ${ans.slice(0, 800)}`);
+        (body.results ?? []).slice(0, 5).forEach((r, i) => {
+          const snippet = (r.content ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
+          lines.push(`${i + 1}. ${(r.title ?? "").trim()} — ${(r.url ?? "").trim()}`);
+          if (snippet) lines.push(`   ${snippet}`);
+        });
+        blocks.push(lines.join("\n"));
+      } catch {
+        // rede/parse — pula
+      }
+    }
+
+    if (blocks.length === 0 && anyHttpError) {
+      // Tavily indisponível (401/429 em tudo) → sinaliza p/ o front mostrar banner.
+      return { evidence: "", queriesRun: 0, searchFailed: true };
+    }
+
+    return { evidence: blocks.join("\n\n"), queriesRun, searchFailed: false };
   });
 
 /** Extrai o primeiro objeto JSON {...} balanceado de uma string. Se não houver

@@ -337,6 +337,61 @@ export interface RunClassificationAiInput {
   competitorRadiusKm?: number;
   /** Modo manual: URLs fornecidas pelo usuário (até 7). */
   urls?: string[];
+  /** Evidência real coletada na web (Tavily) — injetada no prompt para a IA
+   *  classificar com base em fatos, não em invenção. Empty = sem web. */
+  webEvidence?: string;
+}
+
+/** Monta as queries de busca web (Tavily) para coletar evidência real do
+ *  cliente ANTES da classificação. Só o cliente principal (sem concorrentes).
+ *  Filtra partes vazias e deduplica. Return vazio se não houver como buscar. */
+export function buildWebSearchQueries(input: RunClassificationAiInput): string[] {
+  const qs: string[] = [];
+  if (input.mode === "auto") {
+    const cnpj = input.cnpj?.trim();
+    const name = input.businessName?.trim();
+    const loc = [input.city?.trim(), input.uf?.trim()].filter(Boolean).join("/");
+    const ident = [cnpj, name].filter(Boolean).join(" ");
+    const base = [name, cnpj].filter(Boolean).join(" ") || ident || loc;
+    // Identidade
+    if (ident) qs.push(ident + (loc ? ` ${loc}` : ""));
+    if (cnpj) {
+      qs.push(`CNPJ ${cnpj} ${name ?? ""} Google Meu Negócio`.trim());
+    }
+    // Por plataforma (só quando temos nome ou CNPJ para ancorar)
+    if (base && base !== ident) {
+      qs.push(`${base} Google Meu Negócio`);
+    }
+    if (name && loc) {
+      qs.push(`${name} ${loc} Instagram`);
+      qs.push(`Facebook ${name} ${loc}`);
+      qs.push(`${name} ${loc} LinkedIn`);
+      qs.push(`${name} ${loc} TikTok`);
+    }
+    if (input.websiteUrl?.trim()) {
+      qs.push(`${input.websiteUrl.trim()} site oficial`);
+    }
+  } else {
+    // Manual: o usuário já deu as URLs — buscamos contexto/identidade por elas.
+    const urls = (input.urls ?? []).filter(Boolean);
+    for (const u of urls) qs.push(`${u} presença digital`);
+    const idName = input.businessName?.trim();
+    const idCnpj = input.cnpj?.trim();
+    if (urls.length > 0 && (idName || idCnpj)) {
+      qs.push(`empresa ${idName ?? ""} CNPJ ${idCnpj ?? ""}`.trim());
+    }
+  }
+  // Remove vazios/duplicados e limita a 8.
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const q of qs) {
+    const clean = q.replace(/\s+/g, " ").trim();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= 8) break;
+  }
+  return out;
 }
 
 /** Entrada da ETAPA 2 (auditoria markdown isolada) — a IA só escreve o texto,
@@ -390,9 +445,16 @@ export function buildClassificationPrompt(input: RunClassificationAiInput): stri
     return `      "${k}": {\n        "exists": "true" | "false",\n        "answers": {\n${ids}\n        }\n      }`;
   }).join(",\n");
 
+  const evidence = input.webEvidence?.trim();
+  const evidenceBlock = evidence
+    ? [`EVIDÊNCIA COLETADA NA WEB (fatos reais; use SOMENTE o que está aqui):`, evidence].join("\n")
+    : `EVIDÊNCIA COLETADA NA WEB: (nenhuma — classifique com base nas fontes acima e marque exists="false" onde não houver evidência).`;
+
   return [
     `Você é o Dr. Marcus Silva, Analista de BI Sênior. Audite a presença digital do estabelecimento.`,
     sources,
+    ``,
+    evidenceBlock,
     ``,
     `⚠️ REGRAS ANTI-ALUCINAÇÃO (CRÍTICO):`,
     `- NUNCA use outra empresa que NÃO seja a EXATA do CNPJ informado.`,
@@ -416,19 +478,24 @@ export function buildClassificationPrompt(input: RunClassificationAiInput): stri
     `  "platforms": {`,
     perPlatform,
     `  },`,
-    `  "aiAudit": { "content": "## Pontos Fortes\\n...\\n\\n## Pontos Fracos\\n...\\n\\n## Recomendações\\n- ..." },`,
     `  "competitors": [`,
     `    {`,
     `      "name": "", "businessName": "", "cnpj": "", "address": "", "phone": "", "whatsapp": "", "email": "", "website": "", "city": "", "uf": "", "distanceKm": 0,`,
     `      "platforms": {`,
     competitorPlatformSchema,
-    `      },`,
-    `      "aiAudit": { "content": "..." }`,
+    `      }`,
     `    }`,
     `  ]`,
     `}`,
     ``,
-    `Regras finais: exists "true" APENAS se houver evidência online; scores 0|2|3 (0=não, 2=parcial, 3=sim); strings vazias para desconhecidos; aiAudit.content em markdown com seções Pontos Fortes/Fracos/Recomendações.`,
+    `REGRAS FINAIS (OBRIGATÓRIAS):`,
+    `- Use a EVIDÊNCIA COLETADA NA WEB como fonte primária de fatos: exists, scores, e dados de identificação devem estar ANCORADOS nela.`,
+    `- TODAS as 7 plataformas (gmn, facebook, instagram, site, waze, linkedin, tiktok) DEVEM aparecer com "exists": "true" ou "false" — NUNCA omita uma plataforma nem use string vazia em "exists".`,
+    `- Se a evidência NÃO confirma uma plataforma para este CNPJ, use "exists": "false" e score 0 — está TOTALMENTE PROIBIDO inventar evidência (fotos, avaliações, posts) que não aparecem na evidência.`,
+    `- scores APENAS 0|2|3 (0=não atende, 2=parcial, 3=atende plenamente). Se exists=false, TODOS os scores DEVEM ser 0.`,
+    `- Exija consistência: não marque exists=true com todos os scores 0.`,
+    `- strings vazias para nenhum dado de identificação que você não possa confirmar (email, telefone, site, etc.).`,
+    `- NÃO escreva auditoria/texto markdown nesta chamada — o campo "content" NÃO existe neste JSON.`,
   ].join("\n");
 }
 
