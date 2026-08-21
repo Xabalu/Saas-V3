@@ -348,9 +348,9 @@ function SettingsPage() {
                 setSavingAi(true);
                 try {
                   await saveAiMut.mutateAsync({
-                    apiKey: keyDraft,
-                    model: modelDraft,
-                    searchKey: tavilyDraft,
+                    apiKey: keyDraft.trim(),
+                    model: modelDraft.trim(),
+                    searchKey: tavilyDraft.trim() || undefined,
                     webSearchEnabled: webSearchDraft,
                   });
                   notify({ title: "Configuração de IA salva", tone: "success" });

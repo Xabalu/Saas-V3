@@ -11,8 +11,20 @@ import {
   rowToSlide,
   rowToPlanoComercial,
   slideInsertBatches,
-
 } from "./server-db.helpers.server";
+import {
+  CreateClientInputSchema,
+  UpdateClientInputSchema,
+  CreateNicheInputSchema,
+  UpdateNicheInputSchema,
+  PipelineColumnSchema,
+  CreateTemplateInputSchema,
+  UpdateTemplateInputSchema,
+  CreatePlanoInputSchema,
+  UpdatePlanoInputSchema,
+  SaveAiSettingsInputSchema,
+  RunClassificationAiInputSchema,
+} from "./schemas/api-contracts";
 import {
   DEFAULT_COLUMNS,
   DEFAULT_PLANOS_V3,
@@ -85,7 +97,7 @@ export const getClient = createServerFn({ method: "GET" })
   });
 
 export const createClient = createServerFn({ method: "POST" })
-  .validator((data: Omit<Client, "id">) => data)
+  .validator((data: unknown) => CreateClientInputSchema.parse(data))
   .handler(async ({ data }) => {
     const id = generateId();
     const now = new Date().toISOString();
@@ -124,7 +136,7 @@ export const createClient = createServerFn({ method: "POST" })
   });
 
 export const updateClient = createServerFn({ method: "POST" })
-  .validator((data: { id: string; patch: Partial<Client>; newHistory?: HistoryEntry[] }) => data)
+  .validator((data: unknown) => UpdateClientInputSchema.parse(data))
   .handler(async ({ data: { id, patch, newHistory } }) => {
     const sets: string[] = [];
     const args: unknown[] = [];
@@ -216,7 +228,7 @@ export const getNiches = createServerFn({ method: "GET" }).handler(async () => {
 });
 
 export const createNiche = createServerFn({ method: "POST" })
-  .validator((data: Omit<Niche, "id">) => data)
+  .validator((data: unknown) => CreateNicheInputSchema.parse(data))
   .handler(async ({ data }) => {
     const id = generateId();
     const now = new Date().toISOString();
@@ -228,7 +240,7 @@ export const createNiche = createServerFn({ method: "POST" })
   });
 
 export const updateNiche = createServerFn({ method: "POST" })
-  .validator((data: { id: string; patch: Partial<Niche> }) => data)
+  .validator((data: unknown) => UpdateNicheInputSchema.parse(data))
   .handler(async ({ data: { id, patch } }) => {
     const sets: string[] = [];
     const args: unknown[] = [];
@@ -330,7 +342,7 @@ export const getTemplate = createServerFn({ method: "GET" })
   });
 
 export const createTemplate = createServerFn({ method: "POST" })
-  .validator((data: Omit<Template, "id">) => data)
+  .validator((data: unknown) => CreateTemplateInputSchema.parse(data))
   .handler(async ({ data }) => {
     const id = generateId();
     const now = new Date().toISOString();
@@ -346,7 +358,7 @@ export const createTemplate = createServerFn({ method: "POST" })
   });
 
 export const updateTemplate = createServerFn({ method: "POST" })
-  .validator((data: { id: string; patch: Partial<Template> }) => data)
+  .validator((data: unknown) => UpdateTemplateInputSchema.parse(data))
   .handler(async ({ data: { id, patch } }) => {
     const sets: string[] = [];
     const args: unknown[] = [];
@@ -426,7 +438,7 @@ export const getPlanosComerciais = createServerFn({ method: "GET" }).handler(asy
 });
 
 export const createPlanoComercial = createServerFn({ method: "POST" })
-  .validator((data: Partial<PlanoComercial> & Omit<PlanoComercial, "id">) => data)
+  .validator((data: unknown) => CreatePlanoInputSchema.parse(data))
   .handler(async ({ data }) => {
     await ensurePlanosColumns();
     const id = data.id || generateId();
@@ -439,7 +451,7 @@ export const createPlanoComercial = createServerFn({ method: "POST" })
   });
 
 export const updatePlanoComercial = createServerFn({ method: "POST" })
-  .validator((data: { id: string; patch: Partial<PlanoComercial> }) => data)
+  .validator((data: unknown) => UpdatePlanoInputSchema.parse(data))
   .handler(async ({ data: { id, patch } }) => {
     await ensurePlanosColumns();
     const sets: string[] = [];
@@ -702,7 +714,7 @@ export interface SaveAiSettingsInput {
 
 /** Grava NVIDIA + Tavily. Chaves vazias = mantém as atuais (nunca sobrescreve / não vaza). */
 export const saveAiSettings = createServerFn({ method: "POST" })
-  .validator((input: SaveAiSettingsInput) => input)
+  .validator((input: unknown) => SaveAiSettingsInputSchema.parse(input))
   .handler(async ({ data: { apiKey, model, searchKey, webSearchEnabled } }) => {
     try {
       await turso.execute(AI_SETTINGS_DDL);

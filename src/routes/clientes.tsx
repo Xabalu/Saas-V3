@@ -71,6 +71,13 @@ function ClientesV3Page() {
   const [tab, setTab] = useState<TabFilter>("ativos");
   // Inicializa a busca com o parâmetro `?q=` (usado pelo painel de risco do dashboard).
   const [q, setQ] = useState(searchQ);
+
+  useEffect(() => {
+    if (searchQ !== undefined) {
+      setQ(searchQ);
+    }
+  }, [searchQ]);
+
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);

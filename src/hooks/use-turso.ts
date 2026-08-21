@@ -108,7 +108,45 @@ export function useUpdateClient() {
   return useMutation({
     mutationFn: (args: { id: string; patch: Partial<Client>; newHistory?: HistoryEntry[] }) =>
       updateClientFn({ data: args }),
-    onSuccess: (_, variables) => {
+    onMutate: async (variables) => {
+      // Cancela refetches pendentes para não sobrescrever o rollback otimista
+      await qc.cancelQueries({ queryKey: queryKeys.clients });
+      if (variables.id) {
+        await qc.cancelQueries({ queryKey: queryKeys.client(variables.id) });
+      }
+
+      const previousClients = qc.getQueryData<Client[]>(queryKeys.clients);
+      const previousClient = variables.id
+        ? qc.getQueryData<Client | null>(queryKeys.client(variables.id))
+        : null;
+
+      // Aplicação otimista na lista de clientes
+      if (previousClients) {
+        qc.setQueryData<Client[]>(queryKeys.clients, (old = []) =>
+          old.map((c) => (c.id === variables.id ? { ...c, ...variables.patch } : c)),
+        );
+      }
+
+      // Aplicação otimista no detalhe do cliente
+      if (variables.id && previousClient) {
+        qc.setQueryData<Client | null>(queryKeys.client(variables.id), {
+          ...previousClient,
+          ...variables.patch,
+        });
+      }
+
+      return { previousClients, previousClient };
+    },
+    onError: (_err, variables, context) => {
+      // Rollback determinístico
+      if (context?.previousClients) {
+        qc.setQueryData(queryKeys.clients, context.previousClients);
+      }
+      if (variables.id && context?.previousClient) {
+        qc.setQueryData(queryKeys.client(variables.id), context.previousClient);
+      }
+    },
+    onSettled: (_, __, variables) => {
       qc.invalidateQueries({ queryKey: queryKeys.clients });
       if (variables.id) {
         qc.invalidateQueries({ queryKey: queryKeys.client(variables.id) });

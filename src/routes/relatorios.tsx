@@ -42,11 +42,12 @@ function RelatoriosPage() {
   const settings = useSettingsStore();
 
   // Garante (idempotente) o snapshot do mês corrente no primeiro acesso.
-  const monthKey = monthKeyOf(Date.now());
+  const monthKey = useMemo(() => monthKeyOf(Date.now()), []);
+  const mutateEnsure = ensureSnapshot.mutate;
   useEffect(() => {
     if (!settings.loaded) return;
-    void ensureSnapshot.mutateAsync(monthKey);
-  }, [monthKey, ensureSnapshot, settings.loaded]);
+    mutateEnsure(monthKey);
+  }, [monthKey, mutateEnsure, settings.loaded]);
 
   // Série histórica (F4) — snapshots vêm desc (mais recente primeiro).
   const series = useMemo(() => {

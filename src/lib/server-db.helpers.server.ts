@@ -64,7 +64,11 @@ export function rowToClient(r: Record<string, unknown>): Client {
       ? String((accountData as unknown as Record<string, unknown>).reuniao2Date)
       : legacyR2,
     order: Number(r.order ?? 0),
-    history: safeJsonParse(r.history, []),
+    history: safeJsonParse<Client["history"]>(r.history, []).map((h) => ({
+      ...h,
+      at: typeof h.at === "number" ? h.at : new Date(String(h.at)).getTime(),
+      delta: typeof h.delta === "string" ? safeJsonParse(h.delta, {}) : (h.delta ?? {}),
+    })),
     createdAt: new Date(String(r.created_at)).getTime(),
     updatedAt: new Date(String(r.updated_at)).getTime(),
   };

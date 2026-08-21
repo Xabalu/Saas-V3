@@ -80,6 +80,11 @@ export function DashboardPage() {
   const { data: templates = [], isLoading: loadingTemplates } = useTemplates();
   const loading = loadingClients || loadingNiches || loadingTemplates;
 
+  const [isClientMounted, setIsClientMounted] = useState(false);
+  useEffect(() => {
+    setIsClientMounted(true);
+  }, []);
+
   const {
     leadsAtivos,
     ativos,
@@ -247,7 +252,7 @@ export function DashboardPage() {
                 <div
                   key={c.id}
                   className="tip tip-below -mx-2 flex gap-4 rounded-lg px-2 py-1 transition-colors duration-200 hover:bg-[color:var(--surface-raised)]"
-                  data-tip={`Atualizado em ${new Date(c.updatedAt).toLocaleString("pt-BR")}`}
+                  data-tip={isClientMounted ? `Atualizado em ${new Date(c.updatedAt).toLocaleString("pt-BR")}` : undefined}
                   tabIndex={0}
                 >
                   <span
@@ -267,7 +272,7 @@ export function DashboardPage() {
                     <div className="mt-1 flex items-center gap-2 text-[11px] text-[color:var(--slate-light)]">
                       <span className="num-tabular">{brl(c.oneOffValue ?? c.closedValue ?? c.proposalValue ?? c.estimatedValue ?? 0)}</span>
                       <span>·</span>
-                      <span>{new Date(c.updatedAt ?? c.createdAt ?? Date.now()).toLocaleDateString("pt-BR")}</span>
+                      <span>{isClientMounted ? new Date(c.updatedAt ?? c.createdAt ?? Date.now()).toLocaleDateString("pt-BR") : "—"}</span>
                     </div>
                   </div>
                 </div>
